@@ -15,7 +15,7 @@ const KB = 1024
 const ASSETS = join('dist', 'assets')
 // Raised once, on purpose, in the 2026-10-28 audit pass (security screens, error/loading components, spacing and contrast tokens):
 // 85 -> 86 KB entry, 5 -> 5.5 KB stylesheet. The ratchet applies from here: the next change that grows them pays for it elsewhere.
-const ENTRY_GZ = 86 * KB
+// (The entry-only cap became the first-load cap below on 2026-11-30.)
 // 2026-10-28: the shared chunk that held the French dictionary hit 16.5 KB after two raises, so French became its own
 // lazy chunk (i18n.fr, 9.8 KB), as English already was. The shared Icon chunk fell from 16.3 to 6.4 KB; the cap
 // ratcheted down to 11 KB. The entry did not move: both dictionaries load before the first render, in parallel.
@@ -27,19 +27,32 @@ const ENTRY_GZ = 86 * KB
 // and the cap went back down to 11 KB: it was a bridge, not a new floor.
 const CHUNK_GZ = 11 * KB
 const CSS_GZ = 6 * KB
+// 2026-11-30, Vite 8.4 (rolldown 1.3): the shared chunks the entry imported statically (i18n, Icon, query) are folded
+// into the entry file. They were always part of the first download (modulepreloaded by index.html), so measuring the
+// index-* file alone no longer meant anything. The entry row is now what index.html loads before the first render:
+// the entry script plus its modulepreloads. That was 97.0 KB on Vite 8.3 under the 86 KB entry-only cap; it is 95.4 KB
+// now, so the cap starts at 96 KB, below what really shipped. The ratchet applies from here.
+const FIRST_LOAD_GZ = 96 * KB
 
 const files = readdirSync(ASSETS)
 const gz = (f) => gzipSync(readFileSync(join(ASSETS, f))).length
 const problems = []
 const rows = []
+const html = readFileSync(join('dist', 'index.html'), 'utf8')
+const firstLoad = [...html.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map((m) => m[1])
+const firstLoadGz = firstLoad.reduce((sum, f) => sum + gz(f), 0)
+if (firstLoadGz > FIRST_LOAD_GZ)
+  problems.push(`first load (${firstLoad.join(' + ')}): ${(firstLoadGz / KB).toFixed(1)} KB gzip, over its ${(FIRST_LOAD_GZ / KB).toFixed(0)} KB cap`)
 
 for (const f of files) {
   if (f.endsWith('.js')) {
+    if (/^index-/.test(f)) {
+      rows.push(['entry', `${firstLoad.join(' + ')} (first load)`, firstLoadGz, FIRST_LOAD_GZ])
+      continue
+    }
     const size = gz(f)
-    const entry = /^index-/.test(f)
-    const cap = entry ? ENTRY_GZ : CHUNK_GZ
-    rows.push([entry ? 'entry' : 'chunk', f, size, cap])
-    if (size > cap) problems.push(`${f}: ${(size / KB).toFixed(1)} KB gzip, over its ${(cap / KB).toFixed(0)} KB cap (${entry ? 'entry' : 'lazy chunk'})`)
+    rows.push(['chunk', f, size, CHUNK_GZ])
+    if (size > CHUNK_GZ) problems.push(`${f}: ${(size / KB).toFixed(1)} KB gzip, over its ${(CHUNK_GZ / KB).toFixed(0)} KB cap (lazy chunk)`)
   } else if (f.endsWith('.css')) {
     const size = gz(f)
     rows.push(['css', f, size, CSS_GZ])

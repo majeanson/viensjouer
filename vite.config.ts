@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { headersFileSource } from './functions/_lib/securityHeaders'
+import { headersFileSource } from './functions/_lib/securityHeaders.ts'
 
 // SPA build. `npm run cf:dev` (wrangler dev, :8787) serves dist/ + the Worker; plain
 // `vite` is the HMR loop with /api proxied to that wrangler instance.

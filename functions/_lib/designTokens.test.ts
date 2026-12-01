@@ -36,6 +36,17 @@ describe('paper colour', () => {
   })
 })
 
+describe('index.html without JavaScript', () => {
+  // A crawler, a link preview or a reader with scripts off only gets the raw page: it must say what this is, in house copy.
+  it('carries words inside #root', () => {
+    const root = html.match(/<div id="root">([\s\S]*?)<\/div>/)?.[1] ?? ''
+    expect(root.replace(/<[^>]*>/g, '').trim()).not.toBe('')
+  })
+  it('has no em-dash', () => {
+    expect(html).not.toContain('—')
+  })
+})
+
 describe('css custom properties', () => {
   // A `var(--x)` with no declaration is silent: the property drops out (a Face with no colour rendered a transparent
   // circle). Every custom property used in src must be declared in styles.css or set inline where it is used.

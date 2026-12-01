@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#faf7f1" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1b1814" media="(prefers-color-scheme: dark)" />
-    <meta name="description" content="Viens jouer — les parents s’organisent pour que les tout-petits se voient : au parc, chez nous, à une fête. L’autre parent répond par un lien, sans compte." />
+    <meta name="description" content="Les parents s’organisent pour que les tout-petits se voient : au parc, chez nous, à une fête. L’autre parent répond par un lien, sans compte." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Viens jouer" />
@@ -14,7 +14,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>Viens jouer</title>
     <meta property="og:title" content="Viens jouer" />
-    <meta property="og:description" content="Les parents s’organisent pour que les tout-petits se voient." />
+    <meta property="og:description" content="Les parents s’organisent pour que les tout-petits se voient : au parc, chez nous, à une fête. L’autre parent répond par un lien, sans compte." />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="fr_CA" />
     <meta property="og:url" content="https://jouer.marcportal.com/" />
@@ -32,7 +32,12 @@
     <script src="/theme-bootstrap.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- What a reader without JavaScript (a crawler, a link preview) sees; React replaces it on mount. -->
+    <div id="root">
+      <h1>Viens jouer</h1>
+      <p>Les parents s’organisent pour que les tout-petits se voient : au parc, à la maison, à une fête. Le parent invité répond d’un simple lien, sans compte.</p>
+    </div>
+    <noscript><p>Viens jouer a besoin de JavaScript pour fonctionner.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

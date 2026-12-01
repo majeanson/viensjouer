@@ -6,7 +6,9 @@ import { defineConfig, devices } from '@playwright/test'
 //
 // Phone-sized by default: the reply page is opened from a text message, on a phone, by
 // someone who has never seen the app.
-const PORT = 5199
+// 5199 unless E2E_PORT says otherwise: an unattended DevHub job sets it to a free port,
+// so its run never collides with a dev server or another suite already on 5199.
+const PORT = Number(process.env.E2E_PORT) || 5199
 
 export default defineConfig({
   testDir: 'e2e',

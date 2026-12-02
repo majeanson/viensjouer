@@ -18,11 +18,14 @@ jobs:
         with: { playwright: 'true' }
       # The hourly cron stamps a heartbeat; /api/health says how long ago. More than three hours (or never) fails this run, so
       # GitHub emails you instead of a parent finding out that a reminder never came.
+      # The *.workers.dev address, not jouer.marcportal.com: the zone's Bot Fight
+      # Mode answers GitHub's runners with a 403 challenge (this step failed on
+      # it), and workers.dev is the same Worker outside that protection.
       - name: The hourly cron is alive
         run: |
-          age=$(curl -fsS https://jouer.marcportal.com/api/health | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).cronAgeSec ?? 'null'))")
+          age=$(curl -fsS https://viensjouer.marc-jeanson.workers.dev/api/health | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).cronAgeSec ?? 'null'))")
           echo "the cron last ran $age seconds ago"
           [ "$age" != "null" ] && [ "$age" -lt 10800 ]
       - run: npm run e2e:prod
         env:
-          REAL_URL: https://jouer.marcportal.com
+          REAL_URL: https://viensjouer.marc-jeanson.workers.dev

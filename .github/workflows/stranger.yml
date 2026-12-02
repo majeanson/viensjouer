@@ -26,6 +26,13 @@ jobs:
           age=$(curl -fsS https://viensjouer.marc-jeanson.workers.dev/api/health | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).cronAgeSec ?? 'null'))")
           echo "the cron last ran $age seconds ago"
           [ "$age" != "null" ] && [ "$age" -lt 10800 ]
-      - run: npm run e2e:prod
+      # The specs that make real accounts get past production's Turnstile with WALK_KEY (functions/_lib/walk.ts: @example.test
+      # addresses only, never mailed, erased after each test). It must be the same value as the Worker secret of that name.
+      # Missing, the run still walks and those specs fail loudly on signup, naming the secret.
+      - name: Walk the deployed app
+        run: |
+          [ -n "$WALK_KEY" ] || echo "::error::WALK_KEY is not set: add it as an Actions secret and as a Worker secret (wrangler secret put WALK_KEY)"
+          npm run e2e:prod
         env:
           REAL_URL: https://viensjouer.marc-jeanson.workers.dev
+          WALK_KEY: ${{ secrets.WALK_KEY }}

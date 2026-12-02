@@ -39,6 +39,8 @@ export interface Env {
   // Comma-separated frontend hostnames siteverify may report. Unset: the request's own hostname.
   TURNSTILE_HOSTNAMES?: string
   TURNSTILE_SECRET?: string
+  // OPTIONAL: the production walk's key (_lib/walk.ts), ≥ 32 chars. Lets the walk past Turnstile for @example.test addresses only.
+  WALK_KEY?: string
 
   // OPTIONAL rate-limit bindings (wrangler.toml [[ratelimits]]). Unset → allow.
   LIMIT_IP?: RateLimit

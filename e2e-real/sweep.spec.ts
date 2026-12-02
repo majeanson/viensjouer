@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { call, inDays, signup } from './helpers'
+import { call, eraseMade, inDays, signup } from './helpers'
 
 // Every screen with REAL records behind it (no stubs): a household with children, families, a rencontre with answers, a board, things to
 // bring, a window, then each screen in light and dark, at 320 px and at desktop width: no serious accessibility violation, nothing bleeding
 // off the screen sideways, and no « undefined » or « [object » on the page.
 const WIDTHS = [320, 1280] as const
+
+test.afterEach(eraseMade)
 
 async function check(page: Page, label: string) {
   await expect(page.locator('h1, h2').first()).toBeVisible()

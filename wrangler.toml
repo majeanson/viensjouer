@@ -42,6 +42,8 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAFrYMbkilKTmCzp2"
 # The frontend hostnames siteverify may report (the page the widget was solved on): production only, never localhost.
 # Unset, the request's own hostname is expected.
 TURNSTILE_HOSTNAMES = "jouer.marcportal.com"
+# The nightly production walk (stranger.yml) gets past the widget with the WALK_KEY secret, for @example.test addresses only
+# (functions/_lib/walk.ts): `wrangler secret put WALK_KEY`, and the same value as the WALK_KEY GitHub Actions secret.
 # Web Push (notifications on a phone). The PUBLIC key and the contact live here; the private key is a secret:
 # `wrangler secret put VAPID_PRIVATE_KEY` (a JWK as JSON). Any of the three unset -> push is off, the in-app list still works.
 VAPID_PUBLIC_KEY = "BPL7YmoxNBIn8REM6rft24-RrxKiOG8sXwxkcaUrZ0L82GvTfEyL1vI_vhTLKsSr_IAUUIYL-6SKGnmKdr6vo-A"

@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { call, signup } from './helpers'
+import { call, eraseMade, madeAccount, signup } from './helpers'
 
 // Two real accounts and the « cercle »: a host asks a friend family (with an account) to be linked with no rencontre behind it; the
 // friend opens the two-word code signed in and the two households are tied (each sees the other's child in its circle), then either cuts it.
 // Also the trial sandbox: opened with no account, claimed into a real one.
+test.afterEach(eraseMade)
+
 test('the circle: invite a family, link from its code, see each other, cut the link', async ({ browser }) => {
   test.setTimeout(120_000)
   const ctxA = await browser.newContext({ locale: 'fr-CA' })
@@ -70,7 +72,9 @@ test('the trial sandbox: opened with no account, usable at once, then kept as a 
   expect(me.mail).toBe(false) // a trial can send nothing
   const kids = (await call<{ children: unknown[] }>(ctx, 'get', 'children')).body.children
   expect(kids.length).toBeGreaterThan(0)
-  const kept = await call(ctx, 'post', 'demo/claim', { email: `kept-${Date.now().toString(36)}@example.test`, password: 'correct-horse-battery-9', displayName: 'Gardée' })
+  const keptEmail = `kept-${Date.now().toString(36)}@example.test`
+  madeAccount(keptEmail) // once kept it is a real account, no longer swept with the trials
+  const kept = await call(ctx, 'post', 'demo/claim', { email: keptEmail, password: 'correct-horse-battery-9', displayName: 'Gardée' })
   expect(kept.status).toBeLessThan(300)
   const after = (await call<{ signedIn: boolean; demo: boolean; displayName: string }>(ctx, 'get', 'auth/me')).body
   expect(after).toMatchObject({ signedIn: true, demo: false })

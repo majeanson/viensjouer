@@ -2,6 +2,7 @@
 // OPTIONAL: both vars unset → mailEnabled() is false, the send doors hide and the
 // endpoints answer 503, never a half-flow that promises a mail nobody sends.
 import type { Env } from './env'
+import { isWalkAddress } from './walk'
 
 export interface Mail {
   to: string
@@ -31,6 +32,8 @@ export function mailEnabled(env: Env): boolean {
 /** Send, or throw. Callers decide what a failure means for the person. */
 export async function sendMail(env: Env, mail: Mail, fetchImpl: typeof fetch = fetch): Promise<{ id: string }> {
   if (!mailEnabled(env)) throw new Error('mail: RESEND_API_KEY / MAIL_FROM unset')
+  // The production walk's throwaway addresses (walk.ts): a reserved domain that can never be an inbox. Nothing leaves.
+  if (isWalkAddress(mail.to)) return { id: '' }
   const res = await fetchImpl('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },

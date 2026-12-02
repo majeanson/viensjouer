@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { PASSWORD, PNG, addressOf, call, csrf, inDays, signup, type Detail } from './helpers'
+import { PASSWORD, PNG, addressOf, call, csrf, eraseMade, inDays, signup, walkHeaders, type Detail } from './helpers'
+
+test.afterEach(eraseMade)
 
 // One host, one real stack, every feature that does not need a second account, through the real API with a real session: sign-in and
 // out, password, groups, the shared home card, bring, the notes back, thanks, photos, notifications, places, the calendar feed, an open
@@ -29,9 +31,9 @@ test('one host, every feature, on the real stack', async ({ browser }) => {
   })
 
   await test.step('the forgotten-password door answers the same for any address (and says plainly when no mail is wired, as here)', async () => {
-    const mine = await ctx.request.post('/api/auth/forgot', { data: { email } })
-    const other = await ctx.request.post('/api/auth/forgot', { data: { email: addressOf('ghost') } })
-    expect([200, 503]).toContain(mine.status()) // 503: this local stack has no email service
+    const mine = await ctx.request.post('/api/auth/forgot', { data: { email }, headers: walkHeaders() })
+    const other = await ctx.request.post('/api/auth/forgot', { data: { email: addressOf('ghost') }, headers: walkHeaders() })
+    expect([200, 503]).toContain(mine.status()) // 503: this local stack has no email service (production: nothing is mailed to example.test)
     expect(other.status()).toBe(mine.status())
     expect(await other.text()).toBe(await mine.text())
   })

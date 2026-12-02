@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { call, inDays, signup } from './helpers'
+import { call, eraseMade, inDays, signup } from './helpers'
 
 // TWO REAL ACCOUNTS on the real Worker and a real D1, no stubs, no secrets, nothing to set up: the test creates both households itself
 // (fake addresses, a mail-less local stack, so nothing leaves). They meet the way two families do: the first invites the second to a
 // rencontre, the second (signed in) opens the link and ties the two families together, then hosts one back; both write on the board; the
 // first hosts with two children; the second ticks the times that suit. `npm run e2e:real` runs this and the single-guest walk.
+test.afterEach(eraseMade)
+
 interface Enc { encounter: { id: string; co_child_name?: string | null }; invitations: { id: string; token: string; friend_family_id: string; reply: string | null }[]; slots?: { id: string; yes: number }[] }
 
 test('two real accounts: invite, link the families, host back, board, two hosting children, times to tick', async ({ browser }) => {

@@ -45,6 +45,7 @@ export function AppRoutes() {
     <ErrorBoundary resetKey={pathname}>
     <Suspense fallback={<div className="shell" aria-busy="true"><div className="card skeleton" style={{ marginTop: '4rem' }} /></div>}>
     <Routes>
+      {/* A new route must also go in worker/spaRoutes.ts, or the Worker answers it with a 404 (spaRoutes.test.ts checks). */}
       <Route path="/" element={<Door />} />
       <Route path="/r/:token" element={<Reply />} />
       <Route path="/rencontres" element={<Private><TwoPane /></Private>} />

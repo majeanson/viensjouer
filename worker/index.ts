@@ -13,6 +13,7 @@ import { beat } from '../functions/_lib/beats'
 import { warnIfMailNearFree } from '../functions/_lib/mailBudget'
 import { csrfExempt, matchRoute, type RouteMod } from './routes'
 import { previewFor, withPreview } from './preview'
+import { isSpaRoute } from './spaRoutes'
 
 type WorkerEnv = Env & { ASSETS: Fetcher }
 
@@ -55,6 +56,12 @@ const app = {
           if (preview) return withPreview(res, preview)
         } catch (err) {
           console.error('[preview]', err)
+        }
+        // The SPA fallback for an address that can never be a page (/phpinfo.php, /.env): the same
+        // shell, so a browser still lands home, but a 404 so a wrong address stops looking real.
+        // Real files (icons, manifest, sw.js) are not text/html and never get here.
+        if (res.status === 200 && !isSpaRoute(path)) {
+          return new Response(res.body, { status: 404, statusText: 'Not Found', headers: res.headers })
         }
       }
       return res

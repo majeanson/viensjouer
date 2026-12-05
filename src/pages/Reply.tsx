@@ -25,7 +25,7 @@ import { LinkFamilies } from '../components/LinkFamilies'
 import { CircleDoor, type CircleInfo } from '../components/CircleDoor'
 import { Face } from '../components/Face'
 import { MessageBoard } from '../components/MessageBoard'
-import { OfflineNotice } from '../components/ErrorBoundary'
+import { OfflineNotice } from '../components/OfflineNotice'
 
 // THE install-free page. A parent opens it from a text, sees the plan, answers in one
 // tap, leaves their details once. No account, no app, no cookie.

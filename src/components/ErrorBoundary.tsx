@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ReactNode } from 'react'
+import { Component, type ReactNode } from 'react'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
 
@@ -52,31 +52,4 @@ class Inner extends Component<{ children: ReactNode; resetKey: string }, { error
 
 export function ErrorBoundary({ children, resetKey }: { children: ReactNode; resetKey: string }) {
   return <Inner resetKey={resetKey}>{children}</Inner>
-}
-
-// « Hors ligne »: the pages talk to the server all day, so say so instead of letting taps seem to do nothing.
-export function useOnline(): boolean {
-  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
-  useEffect(() => {
-    const up = () => setOnline(true)
-    const down = () => setOnline(false)
-    addEventListener('online', up)
-    addEventListener('offline', down)
-    return () => {
-      removeEventListener('online', up)
-      removeEventListener('offline', down)
-    }
-  }, [])
-  return online
-}
-
-export function OfflineNotice() {
-  const t = useT()
-  const online = useOnline()
-  if (online) return null
-  return (
-    <div className="notice notice--err" role="status">
-      {t.common.offline}
-    </div>
-  )
 }

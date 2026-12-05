@@ -17,7 +17,11 @@ const Account = lazy(() => import('./pages/Account').then((m) => ({ default: m.A
 const WindowReply = lazy(() => import('./pages/WindowReply').then((m) => ({ default: m.WindowReply })))
 const Forgot = lazy(() => import('./pages/Forgot').then((m) => ({ default: m.Forgot })))
 const Reset = lazy(() => import('./pages/Forgot').then((m) => ({ default: m.Reset })))
-import { Shell } from './components/Shell'
+// The signed-in frame (header, tabs, theme switch, faces) is lazy too: the reply page, the one most people
+// ever see, never shows it, and it was ~1.5 KB gzip of the first load. Private starts fetching it while the
+// session check is still in flight, so a signed-in page waits no longer than before.
+const loadShell = () => import('./components/Shell')
+const Shell = lazy(() => loadShell().then((m) => ({ default: m.Shell })))
 import { useT } from './i18n'
 import { CODE_RE } from './lib/link'
 import { usePageTitle } from './lib/pageTitle'
@@ -32,6 +36,8 @@ function CodeOrHome() {
 function Private({ children }: { children: React.ReactNode }) {
   const { loading, me } = useAuth()
   const t = useT()
+  // A head start only: if it fails, the lazy Shell below fails too and the ErrorBoundary says so.
+  loadShell().catch(() => {})
   if (loading) return <p className="shell muted">{t.common.loading}</p>
   if (!me.signedIn) return <Navigate to="/" replace />
   return <Shell>{children}</Shell>

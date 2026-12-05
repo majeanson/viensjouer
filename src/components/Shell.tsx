@@ -3,7 +3,7 @@ import { useAuth } from '../lib/auth'
 import { useT } from '../i18n'
 import { Header } from './Header'
 import { Icon } from './Icon'
-import { OfflineNotice } from './ErrorBoundary'
+import { OfflineNotice } from './OfflineNotice'
 import type { ReactNode } from 'react'
 
 // The signed-in frame: the header (always there), three tabs, and the page. The agenda holds the

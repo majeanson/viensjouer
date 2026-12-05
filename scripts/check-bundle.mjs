@@ -32,7 +32,12 @@ const CSS_GZ = 6 * KB
 // index-* file alone no longer meant anything. The entry row is now what index.html loads before the first render:
 // the entry script plus its modulepreloads. That was 97.0 KB on Vite 8.3 under the 86 KB entry-only cap; it is 95.4 KB
 // now, so the cap starts at 96 KB, below what really shipped. The ratchet applies from here.
-const FIRST_LOAD_GZ = 96 * KB
+// 2026-12-04: 95.1 KB of 96, too little headroom. The signed-in frame (Shell, and with it Header, Face, the theme switch
+// and the palette) became lazy: the reply page never shows it, and Private fetches it while the session check is in
+// flight. Header and Face now ride along with the pages that use them, and OfflineNotice left ErrorBoundary.tsx for its
+// own file (only Shell and Reply show it). 95.1 -> 93.6 KB on Vite 8.4.0 (the lockfile's; a stale 8.3.5 install
+// prints 95.0, 96.7 before: run `npm ci`), so the cap ratchets 96 -> 94 KB.
+const FIRST_LOAD_GZ = 94 * KB
 
 const files = readdirSync(ASSETS)
 const gz = (f) => gzipSync(readFileSync(join(ASSETS, f))).length
@@ -42,7 +47,7 @@ const html = readFileSync(join('dist', 'index.html'), 'utf8')
 const firstLoad = [...html.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map((m) => m[1])
 const firstLoadGz = firstLoad.reduce((sum, f) => sum + gz(f), 0)
 if (firstLoadGz > FIRST_LOAD_GZ)
-  problems.push(`first load (${firstLoad.join(' + ')}): ${(firstLoadGz / KB).toFixed(1)} KB gzip, over its ${(FIRST_LOAD_GZ / KB).toFixed(0)} KB cap`)
+  problems.push(`first load (${firstLoad.join(' + ')}): ${(firstLoadGz / KB).toFixed(1)} KB gzip, over its ${(FIRST_LOAD_GZ / KB).toFixed(1)} KB cap`)
 
 for (const f of files) {
   if (f.endsWith('.js')) {

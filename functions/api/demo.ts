@@ -12,7 +12,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   try {
     await sweepDemos(ctx.env)
     const n = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM households WHERE kind = 'demo'").first<{ n: number }>()
-    if ((n?.n ?? 0) >= DEMO_CAP) return serviceUnavailable('Beaucoup de visiteurs en ce moment — réessaie dans un moment.')
+    if ((n?.n ?? 0) >= DEMO_CAP) return serviceUnavailable('Beaucoup de visiteurs en ce moment. Réessaie dans un moment.')
     const email = await mintDemo(ctx.env)
     const { session, csrf } = await signInAs(ctx.env, email)
     const headers = new Headers({ 'content-type': 'application/json; charset=utf-8' })

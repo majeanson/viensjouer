@@ -56,7 +56,7 @@ Local needs `.dev.vars` (copy `.dev.vars.example`; `SESSION_SECRET` ≥ 32 chars
 - **Never `confirm()`**: `lib/toast.tsx` (`done` for reversible, `later`/`useDeferredRemove` for deletes, 6 s undo). An e2e fails on a browser dialog.
 - **Faces / pictures**: `Face`, `AvatarPicker` (small square JPEG, server cap 400 KB), `CoverPicture`. All optional; no bucket means no button.
 - **The board**: `MessageBoard` on the host page and the invitation. **Rows of choices**: the `.seg` family. **A fold**: `.fold` / `.more`.
-- **Copy**: French first, EN parity is a type. `functions/_lib/copyRules.test.ts`: no dead key, no em-dash, no emoji.
+- **Copy**: French first, EN parity is a type. `functions/_lib/copyRules.test.ts`: no dead key, no em-dash, no emoji. `npm run lint:copy` (Vale, VOICE.md) checks the wording, emails included.
 - **Pages are lazy** (`src/router.tsx`); `scripts/check-bundle.mjs` holds the first download to a ratcheting budget.
 
 ## Guards worth knowing (plant the violation before trusting a new one)

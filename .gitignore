@@ -20,3 +20,6 @@ wrangler.e2e.toml
 test-results/
 playwright-report/
 screenshots/
+
+# copy lint scratch (scripts/copy-lint.mjs)
+.copylint

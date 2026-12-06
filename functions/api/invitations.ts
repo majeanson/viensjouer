@@ -16,7 +16,7 @@ const RESEND_COOLDOWN_SEC = 5 * 60
 // on the family; otherwise the host copies the link. DELETE { id } withdraws an
 // invitation (the link dies with the row).
 export const onRequestPost = authed(async (ctx, actor) => {
-  if (isDemoEmail(actor.email)) return forbidden('Pas d’envoi en mode essai — copie le lien.')
+  if (isDemoEmail(actor.email)) return forbidden('Pas d’envoi en mode essai : copie le lien.')
   if (!mailEnabled(ctx.env)) return serviceUnavailable('L’envoi de courriels n’est pas branché. Copie le lien.')
   const body = await readJson<{ id?: string }>(ctx.request)
   const id = str(body?.id, 20)
@@ -33,8 +33,8 @@ export const onRequestPost = authed(async (ctx, actor) => {
     .bind(id, actor.householdId)
     .first<{ token: string; scope: string; sent_at: number | null; via_circle: number; lang: string | null; email: string | null; mail_stopped_at: number | null; email_bounced_at: number | null; parent_name: string; child_first_name: string; title: string; starts_at: number; host_child: string; tz: string }>()
   if (!row) return notFound()
-  if (!row.email) return badRequest('Cette famille n’a pas de courriel — copie le lien.')
-  if (row.mail_stopped_at) return badRequest('Cette famille ne veut plus de courriels de l’app — copie le lien.')
+  if (!row.email) return badRequest('Cette famille n’a pas de courriel : copie le lien.')
+  if (row.mail_stopped_at) return badRequest('Cette famille ne veut plus de courriels de l’app : copie le lien.')
   if (row.email_bounced_at) return badRequest('Le dernier courriel à cette adresse n’est pas arrivé : vérifie l’adresse, ou copie le lien.')
   if ((await mailRoom(ctx.env, actor.householdId)) < 1) return tooManyRequests(MAIL_CAP_MESSAGE)
 

@@ -14,7 +14,7 @@ export interface MailBody {
 const pick = (lang: MailLang, fr: string, en: string) => (lang === 'fr' ? fr : en)
 const p = (s: string) => `<p>${s}</p>`
 const e = escapeHtml
-const SIGN = '— Viens jouer'
+const SIGN = 'Viens jouer'
 
 // Every email to a friend family ends with a way to stop them (CASL): a plain link to /stop/<code>, and the one-click
 // List-Unsubscribe header mail apps show as an « Unsubscribe » button. The code is the family's own invitation / window code.
@@ -82,7 +82,7 @@ export function invitationMail(lang: MailLang, v: { parent: string; host: string
     v.friendOnly ? `The invitation is for ${v.child} only.` : 'The whole family is welcome, siblings included.',
   )
   return {
-    subject: pick(lang, `${v.hostChild} invite${v.hostChild.includes(' & ') ? 'nt' : ''} ${v.child} — ${v.title}`, `${v.hostChild} invite${v.hostChild.includes(' & ') ? '' : 's'} ${v.child}: ${v.title}`),
+    subject: pick(lang, `${v.hostChild} invite${v.hostChild.includes(' & ') ? 'nt' : ''} ${v.child} : ${v.title}`, `${v.hostChild} invite${v.hostChild.includes(' & ') ? '' : 's'} ${v.child}: ${v.title}`),
     text: pick(
       lang,
       `Bonjour ${v.parent},\n\n${v.host} propose une rencontre : ${v.title}, ${v.when}. ${who}\n\nRéponds ici (pas de compte à créer) :\n${v.link}\n\n${SIGN}`,
@@ -90,7 +90,7 @@ export function invitationMail(lang: MailLang, v: { parent: string; host: string
     ),
     html: pick(
       lang,
-      p(`Bonjour ${e(v.parent)},`) + p(`${e(v.host)} propose une rencontre : <strong>${e(v.title)}</strong>, ${e(v.when)}. ${e(who)}`) + p(`<a href="${v.link}">Répondre</a> — pas de compte à créer.`) + p(SIGN),
+      p(`Bonjour ${e(v.parent)},`) + p(`${e(v.host)} propose une rencontre : <strong>${e(v.title)}</strong>, ${e(v.when)}. ${e(who)}`) + p(`<a href="${v.link}">Répondre</a> (pas de compte à créer).`) + p(SIGN),
       p(`Hello ${e(v.parent)},`) + p(`${e(v.host)} is proposing a get-together: <strong>${e(v.title)}</strong>, ${e(v.when)}. ${e(who)}`) + p(`<a href="${v.link}">Answer</a> (no account to create).`) + p(SIGN),
     ),
   }
@@ -98,7 +98,7 @@ export function invitationMail(lang: MailLang, v: { parent: string; host: string
 
 export function windowMail(lang: MailLang, v: { parent: string; host: string; hostChild: string; child: string; when: string; note: string | null; link: string }): MailBody {
   return {
-    subject: pick(lang, `${v.hostChild} est libre — ${v.when}`, `${v.hostChild} is free: ${v.when}`),
+    subject: pick(lang, `${v.hostChild} est libre : ${v.when}`, `${v.hostChild} is free: ${v.when}`),
     text: pick(
       lang,
       `Bonjour ${v.parent},\n\n${v.host} se demande si ${v.child} et ${v.hostChild} se voient : on est libres ${v.when}.${v.note ? `\n\n« ${v.note} »` : ''}\n\nRéponds ici (pas de compte) :\n${v.link}\n\n${SIGN}`,
@@ -106,7 +106,7 @@ export function windowMail(lang: MailLang, v: { parent: string; host: string; ho
     ),
     html: pick(
       lang,
-      p(`Bonjour ${e(v.parent)},`) + p(`${e(v.host)} se demande si ${e(v.child)} et ${e(v.hostChild)} se voient : on est libres <strong>${e(v.when)}</strong>.`) + (v.note ? p(`« ${e(v.note)} »`) : '') + p(`<a href="${v.link}">Répondre</a> — pas de compte.`) + p(SIGN),
+      p(`Bonjour ${e(v.parent)},`) + p(`${e(v.host)} se demande si ${e(v.child)} et ${e(v.hostChild)} se voient : on est libres <strong>${e(v.when)}</strong>.`) + (v.note ? p(`« ${e(v.note)} »`) : '') + p(`<a href="${v.link}">Répondre</a> (pas de compte).`) + p(SIGN),
       p(`Hello ${e(v.parent)},`) + p(`${e(v.host)} wonders whether ${e(v.child)} and ${e(v.hostChild)} could get together: we are free <strong>${e(v.when)}</strong>.`) + (v.note ? p(`“${e(v.note)}”`) : '') + p(`<a href="${v.link}">Answer</a> (no account).`) + p(SIGN),
     ),
   }
@@ -135,19 +135,19 @@ export function thanksMail(lang: MailLang, v: { parent: string; host: string; ti
     subject: pick(lang, `Merci : ${v.title}`, `Thank you: ${v.title}`),
     text: pick(
       lang,
-      `Bonjour ${v.parent},\n\n${v.text}\n\n— ${v.host}\n\nLa page de la rencontre (les photos, si on en a ajouté) :\n${v.link}\n\n${SIGN}`,
-      `Hello ${v.parent},\n\n${v.text}\n\n— ${v.host}\n\nThe get-together page (the photos, if any were added):\n${v.link}\n\n${SIGN}`,
+      `Bonjour ${v.parent},\n\n${v.text}\n\n${v.host}\n\nLa page de la rencontre (les photos, si on en a ajouté) :\n${v.link}\n\n${SIGN}`,
+      `Hello ${v.parent},\n\n${v.text}\n\n${v.host}\n\nThe get-together page (the photos, if any were added):\n${v.link}\n\n${SIGN}`,
     ),
     html: pick(
       lang,
-      p(`Bonjour ${e(v.parent)},`) + p(e(v.text).replace(/\n/g, '<br>')) + p(`— ${e(v.host)}`) + p(`<a href="${v.link}">La page de la rencontre</a> (les photos, si on en a ajouté).`) + p(SIGN),
-      p(`Hello ${e(v.parent)},`) + p(e(v.text).replace(/\n/g, '<br>')) + p(`— ${e(v.host)}`) + p(`<a href="${v.link}">The get-together page</a> (the photos, if any were added).`) + p(SIGN),
+      p(`Bonjour ${e(v.parent)},`) + p(e(v.text).replace(/\n/g, '<br>')) + p(e(v.host)) + p(`<a href="${v.link}">La page de la rencontre</a> (les photos, si on en a ajouté).`) + p(SIGN),
+      p(`Hello ${e(v.parent)},`) + p(e(v.text).replace(/\n/g, '<br>')) + p(e(v.host)) + p(`<a href="${v.link}">The get-together page</a> (the photos, if any were added).`) + p(SIGN),
     ),
   }
 }
 
 export function reminderMail(lang: MailLang, v: { parent: string; title: string; hostChild: string; when: string; place: string | null; link: string }): MailBody {
-  const at = v.place ? ` — ${v.place}` : ''
+  const at = v.place ? `, ${v.place}` : ''
   return {
     subject: pick(lang, `Demain : ${v.title}`, `Tomorrow: ${v.title}`),
     text: pick(
@@ -164,7 +164,7 @@ export function reminderMail(lang: MailLang, v: { parent: string; title: string;
 }
 
 export function hostReminderMail(lang: MailLang, v: { name: string; title: string; hostChild: string; when: string; place: string | null; who: string[]; link: string }): MailBody {
-  const at = v.place ? ` — ${v.place}` : ''
+  const at = v.place ? `, ${v.place}` : ''
   const who = v.who.length ? v.who.join(', ') : pick(lang, 'personne n’a encore répondu oui', 'nobody has said yes yet')
   const foot = pick(lang, 'Tu reçois ce courriel parce que tu l’as demandé dans Mon profil. Tu peux le couper là-bas.', 'You get this email because you asked for it in My profile. You can turn it off there.')
   return {
@@ -184,15 +184,15 @@ export function hostReminderMail(lang: MailLang, v: { name: string; title: strin
 
 export function resetMail(lang: MailLang, v: { link: string }): MailBody {
   return {
-    subject: pick(lang, 'Viens jouer — un nouveau mot de passe', 'Viens jouer: a new password'),
+    subject: pick(lang, 'Viens jouer : un nouveau mot de passe', 'Viens jouer: a new password'),
     text: pick(
       lang,
-      `Quelqu'un (toi, on espère) a demandé un nouveau mot de passe pour Viens jouer.\n\nOuvre ce lien dans les 30 prochaines minutes pour en choisir un :\n${v.link}\n\nSi ce n'était pas toi, ignore ce courriel — rien ne change.`,
+      `Quelqu'un (toi, on espère) a demandé un nouveau mot de passe pour Viens jouer.\n\nOuvre ce lien dans les 30 prochaines minutes pour en choisir un :\n${v.link}\n\nSi ce n'était pas toi, ignore ce courriel : rien ne change.`,
       `Someone (you, we hope) asked for a new password for Viens jouer.\n\nOpen this link within the next 30 minutes to choose one:\n${v.link}\n\nIf it was not you, ignore this email: nothing changes.`,
     ),
     html: pick(
       lang,
-      p("Quelqu'un (toi, on espère) a demandé un nouveau mot de passe pour Viens jouer.") + p(`<a href="${v.link}">Choisir un nouveau mot de passe</a> — le lien est bon 30 minutes.`) + p("Si ce n'était pas toi, ignore ce courriel : rien ne change."),
+      p("Quelqu'un (toi, on espère) a demandé un nouveau mot de passe pour Viens jouer.") + p(`<a href="${v.link}">Choisir un nouveau mot de passe</a>. Le lien est bon 30 minutes.`) + p("Si ce n'était pas toi, ignore ce courriel : rien ne change."),
       p('Someone (you, we hope) asked for a new password for Viens jouer.') + p(`<a href="${v.link}">Choose a new password</a>. The link is good for 30 minutes.`) + p('If it was not you, ignore this email: nothing changes.'),
     ),
   }

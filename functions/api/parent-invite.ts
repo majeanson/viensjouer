@@ -21,7 +21,7 @@ export const onRequestPost = authed(async (ctx, actor) => {
   if (isDemoEmail(actor.email)) return forbidden('Pas d’invitation en mode essai.')
   const now = nowSec()
   const open = await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM parent_invites WHERE household_id = ? AND used_at IS NULL AND expires_at > ?').bind(actor.householdId, now).first<{ n: number }>()
-  if ((open?.n ?? 0) >= MAX_OPEN) return forbidden('Trois liens ouverts au plus — retire-en un d’abord.')
+  if ((open?.n ?? 0) >= MAX_OPEN) return forbidden('Trois liens ouverts au plus. Retire-en un d’abord.')
   const token = newId(32)
   await ctx.env.DB.prepare('INSERT INTO parent_invites (id, household_id, token, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').bind(newId(), actor.householdId, token, actor.email, now, now + INVITE_TTL_SEC).run()
   return ok({ token })

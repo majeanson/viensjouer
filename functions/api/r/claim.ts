@@ -98,7 +98,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
     host_parent: circle!.host_parent,
     host_email: circle!.host_email,
   }
-  if (who.linked_household_id) return conflict('Cette famille a déjà son compte — connecte-toi.')
+  if (who.linked_household_id) return conflict('Cette famille a déjà son compte. Connecte-toi.')
   if (await ctx.env.DB.prepare('SELECT email FROM parents WHERE email = ?').bind(email).first()) {
     return conflict(ACCOUNT_UNAVAILABLE)
   }

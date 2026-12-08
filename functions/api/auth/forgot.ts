@@ -1,6 +1,6 @@
 import type { Env } from '../../_lib/env'
 import { badRequest, ok, readJson, serviceUnavailable, tooManyRequests } from '../../_lib/json'
-import { clientIp, overAuthLimit } from '../../_lib/rateLimit'
+import { clientIp, overAuthLimit, overKeyLimit } from '../../_lib/rateLimit'
 import { TURNSTILE_MESSAGE, turnstilePasses } from '../../_lib/turnstile'
 import { isWalk } from '../../_lib/walk'
 import { mailEnabled, sendMail } from '../../_lib/mail'
@@ -19,10 +19,14 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   if (!mailEnabled(ctx.env)) return serviceUnavailable('L’envoi de courriels n’est pas branché.')
   if (await overAuthLimit(ctx.env, ctx.request)) return tooManyRequests()
   const body = await readJson<{ email?: string; turnstile?: string }>(ctx.request)
-  if (!isWalk(ctx.env, ctx.request, body?.email) && !(await turnstilePasses(ctx.env, body?.turnstile, clientIp(ctx.request), { action: 'forgot', hostname: new URL(ctx.request.url).hostname }))) return badRequest(TURNSTILE_MESSAGE)
+  if (
+    !isWalk(ctx.env, ctx.request, body?.email) &&
+    !(await turnstilePasses(ctx.env, body?.turnstile, clientIp(ctx.request), { action: 'forgot', hostname: new URL(ctx.request.url).hostname }))
+  )
+    return badRequest(TURNSTILE_MESSAGE)
   const email = body?.email?.trim().toLowerCase()
   if (!email || !EMAIL_RE.test(email)) return badRequest('Courriel invalide.')
-  if (await overAuthLimit(ctx.env, ctx.request, `forgot:${email}`)) return tooManyRequests()
+  if (await overKeyLimit(ctx.env, `forgot:${email}`)) return tooManyRequests() // the address was charged above, once is enough
 
   const now = nowSec()
   const row = await ctx.env.DB.prepare('SELECT email FROM parents WHERE email = ?').bind(email).first()

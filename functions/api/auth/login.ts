@@ -1,6 +1,6 @@
 import type { Env } from '../../_lib/env'
 import { badRequest, readJson, serverError, tooManyRequests, unauthorized } from '../../_lib/json'
-import { overAuthLimit } from '../../_lib/rateLimit'
+import { overAuthLimit, overKeyLimit } from '../../_lib/rateLimit'
 import { signInAs, sessionCookies } from '../../_lib/auth'
 import { verifyPassword } from '../../_lib/password'
 import { requestLang } from '../../_lib/lang'
@@ -13,7 +13,8 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   const body = await readJson<{ email?: string; password?: string }>(ctx.request)
   const email = body?.email?.trim().toLowerCase()
   if (!email || !EMAIL_RE.test(email)) return badRequest('Courriel invalide.')
-  if (await overAuthLimit(ctx.env, ctx.request, `login:${email}`)) return tooManyRequests()
+  // The address was charged above; charging it again here made every sign-in cost two of its 30 a minute.
+  if (await overKeyLimit(ctx.env, `login:${email}`)) return tooManyRequests()
 
   const row = await ctx.env.DB.prepare('SELECT password_hash FROM parents WHERE email = ?').bind(email).first<{ password_hash: string }>()
   if (!row || !(await verifyPassword(body?.password ?? '', row.password_hash))) return unauthorized('Courriel ou mot de passe invalide.')

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PASSWORD, PNG, addressOf, call, csrf, eraseMade, inDays, signup, walkHeaders, type Detail } from './helpers'
+import { PASSWORD, PNG, addressOf, call, csrf, eraseMade, inDays, paced, signup, walkHeaders, type Detail } from './helpers'
 
 test.afterEach(eraseMade)
 
@@ -7,14 +7,18 @@ test.afterEach(eraseMade)
 // out, password, groups, the shared home card, bring, the notes back, thanks, photos, notifications, places, the calendar feed, an open
 // window and its answer, the other parent, the data export and erasing it all. Each step names what a person would do.
 test('one host, every feature, on the real stack', async ({ browser }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(420_000) // ~47 paced knocks at 20 a minute: about 2.5 min of waiting on top of the work
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-CA' })
   const guest = await browser.newContext({ locale: 'fr-CA' }) // a parent with no account: only the links
+  // Every knock on a rate-limited door waits its turn (helpers.ts paced): from one runner address this test alone is over 30 a minute.
+  paced(ctx.request)
+  paced(guest.request)
   const host = 'Hugo'
   const email = await signup(ctx, host, 'feat')
 
   const kid = (await call<{ id: string }>(ctx, 'post', 'children', { firstName: 'Noé', birthdate: '2023-05-01' })).body.id
-  const fam = async (child: string, parent: string, mail?: string) => (await call<{ id: string }>(ctx, 'post', 'families', { childFirstName: child, parentName: parent, ...(mail ? { email: mail } : {}) })).body.id
+  const fam = async (child: string, parent: string, mail?: string) =>
+    (await call<{ id: string }>(ctx, 'post', 'families', { childFirstName: child, parentName: parent, ...(mail ? { email: mail } : {}) })).body.id
   const lea = await fam('Léa', 'Julie', 'julie@example.test')
   const max = await fam('Max', 'Paul')
 
@@ -47,18 +51,33 @@ test('one host, every feature, on the real stack', async ({ browser }) => {
     expect(list.find((x) => x.id === g)).toMatchObject({ name: 'Les cousins' })
     expect(list.find((x) => x.id === g)!.families.sort()).toEqual([lea, max].sort())
     await call(ctx, 'delete', 'groups', { id: g })
-    expect(((await call<{ groups: { id: string }[] }>(ctx, 'get', 'groups')).body.groups).some((x) => x.id === g)).toBe(false)
+    expect((await call<{ groups: { id: string }[] }>(ctx, 'get', 'groups')).body.groups.some((x) => x.id === g)).toBe(false)
   })
 
   await test.step('the home card is written once and read back', async () => {
     expect((await call<{ card: unknown }>(ctx, 'get', 'home-card')).body.card).toBeNull()
     const put = await call(ctx, 'put', 'home-card', { dog: true, pool: false, screens: 'little', nutFree: true, note: 'Chaussons à l’entrée' })
     expect(put.status).toBe(200)
-    expect((await call<{ card: { dog: boolean; nutFree: boolean; note: string } }>(ctx, 'get', 'home-card')).body.card).toMatchObject({ dog: true, nutFree: true, note: 'Chaussons à l’entrée' })
+    expect((await call<{ card: { dog: boolean; nutFree: boolean; note: string } }>(ctx, 'get', 'home-card')).body.card).toMatchObject({
+      dog: true,
+      nutFree: true,
+      note: 'Chaussons à l’entrée',
+    })
   })
 
   // A rencontre at home, a few hours ago: the day has started, so the thanks, the notes back and the photos are open.
-  const made = (await call<{ id: string }>(ctx, 'post', 'encounters', { childId: kid, kind: 'home', title: 'Goûter chez nous', startsAt: Math.floor(Date.now() / 1000) - 3 * 3600, place: 'Chez nous', scope: 'family', invite: [lea, max], details: { planB: 'Dans le salon' } })).body.id
+  const made = (
+    await call<{ id: string }>(ctx, 'post', 'encounters', {
+      childId: kid,
+      kind: 'home',
+      title: 'Goûter chez nous',
+      startsAt: Math.floor(Date.now() / 1000) - 3 * 3600,
+      place: 'Chez nous',
+      scope: 'family',
+      invite: [lea, max],
+      details: { planB: 'Dans le salon' },
+    })
+  ).body.id
   const detail = async () => (await call<Detail>(ctx, 'get', `encounters?id=${made}`)).body
   let d = await detail()
   const forLea = d.invitations.find((i) => i.friend_family_id === lea)!
@@ -73,11 +92,11 @@ test('one host, every feature, on the real stack', async ({ browser }) => {
     const n = (await call<{ notifications: { id: string; kind: string }[] }>(ctx, 'get', 'notifications')).body.notifications
     expect(n.length).toBeGreaterThan(0)
     await call(ctx, 'post', 'notifications', { id: n[0].id })
-    expect(((await call<{ notifications: { id: string }[] }>(ctx, 'get', 'notifications')).body.notifications).some((x) => x.id === n[0].id)).toBe(false)
+    expect((await call<{ notifications: { id: string }[] }>(ctx, 'get', 'notifications')).body.notifications.some((x) => x.id === n[0].id)).toBe(false)
     const all = (await call<{ notifications: { id: string; read_at: number | null }[] }>(ctx, 'get', 'notifications?all=1')).body.notifications
     expect(all.find((x) => x.id === n[0].id)?.read_at).toBeTruthy()
     await call(ctx, 'post', 'notifications', { readAll: true })
-    expect(((await call<{ notifications: unknown[] }>(ctx, 'get', 'notifications')).body.notifications)).toHaveLength(0)
+    expect((await call<{ notifications: unknown[] }>(ctx, 'get', 'notifications')).body.notifications).toHaveLength(0)
   })
 
   await test.step('a new two-word link while nobody has answered; the host notes an answer given in person, and then the words stay', async () => {
@@ -195,10 +214,21 @@ test('one host, every feature, on the real stack', async ({ browser }) => {
   })
 
   await test.step('a repeating rencontre is a series, and « toute la série » moves every date', async () => {
-    const s = await call<{ ids: string[] }>(ctx, 'post', 'encounters', { childId: kid, kind: 'park', title: 'Le parc du mardi', startsAt: inDays(3, 10), startsAtList: [inDays(3, 10), inDays(10, 10), inDays(17, 10)], place: 'Parc Lafontaine', scope: 'family', invite: [lea] })
+    const s = await call<{ ids: string[] }>(ctx, 'post', 'encounters', {
+      childId: kid,
+      kind: 'park',
+      title: 'Le parc du mardi',
+      startsAt: inDays(3, 10),
+      startsAtList: [inDays(3, 10), inDays(10, 10), inDays(17, 10)],
+      place: 'Parc Lafontaine',
+      scope: 'family',
+      invite: [lea],
+    })
     expect(s.body.ids).toHaveLength(3)
     expect((await call(ctx, 'patch', 'encounters', { id: s.body.ids[0], series: true, title: 'Le parc du mercredi' })).status).toBe(200)
-    const titles = await Promise.all(s.body.ids.map(async (id) => ((await call<Detail & { encounter: { title: string } }>(ctx, 'get', `encounters?id=${id}`)).body.encounter as { title: string }).title))
+    const titles = await Promise.all(
+      s.body.ids.map(async (id) => ((await call<Detail & { encounter: { title: string } }>(ctx, 'get', `encounters?id=${id}`)).body.encounter as { title: string }).title),
+    )
     expect(titles).toEqual(['Le parc du mercredi', 'Le parc du mercredi', 'Le parc du mercredi'])
   })
 
@@ -207,6 +237,7 @@ test('one host, every feature, on the real stack', async ({ browser }) => {
     const open = (await call<{ invites: { id: string; token: string }[] }>(ctx, 'get', 'parent-invite')).body.invites
     const token = invite.token ?? open[0].token
     const other = await browser.newContext({ locale: 'fr-CA' })
+    paced(other.request)
     expect((await other.request.get(`/api/join?t=${token}`)).status()).toBe(200)
     const joined = await other.request.post('/api/join', { data: { token, displayName: 'Hélène', email: addressOf('Helene', 'feat'), password: PASSWORD } })
     expect(joined.status()).toBe(201)
@@ -220,6 +251,7 @@ test('one host, every feature, on the real stack', async ({ browser }) => {
     expect((await call(ctx, 'post', 'password', { current: 'wrong-current', next: 'another-long-password-1' })).status).toBeGreaterThanOrEqual(400)
     expect((await call(ctx, 'post', 'password', { current: PASSWORD, next: 'another-long-password-1' })).status).toBe(200)
     const fresh = await browser.newContext({ locale: 'fr-CA' })
+    paced(fresh.request)
     expect((await fresh.request.post('/api/auth/login', { data: { email, password: PASSWORD } })).status()).toBeGreaterThanOrEqual(400)
     expect((await fresh.request.post('/api/auth/login', { data: { email, password: 'another-long-password-1' } })).status()).toBe(200)
     await fresh.close()

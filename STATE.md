@@ -21,6 +21,8 @@
 
 **Budgets (`npm run check:bundle`):** first load 93.6 / 94 KB (2026-12-04: it was 95.1 of 96; the signed-in Shell, with Header, Face, theme and palette, became lazy in `src/router.tsx`, `OfflineNotice` got its own file, and the cap ratcheted 96 -> 94. Measured on the lockfile's Vite 8.4.0: a stale 8.3.5 `node_modules` prints 95.0 and fails, run `npm ci`. Since 2026-11-30 the entry row counts the entry plus what `index.html` modulepreloads: Vite 8.4 folded the i18n, Icon and query chunks into the entry, and the old entry-only 86 KB cap no longer measured the first download, which was 97.0 KB on Vite 8.3), lazy chunks 11 KB (largest the French dictionary, 8.7), stylesheet 6 KB cap (about 5.7, not in the printed rows). Checked 2026-12-04: the script prints `entry   93.6 KB / 94 KB  index-….js (first load)`, `chunk    8.7 KB / 11 KB  i18n.fr-….js`, `bundle budget ok`. The dictionary and stylesheet caps were raised on purpose on 2026-10-29 (reasoning in `scripts/check-bundle.mjs`); the entry did not move. Read the output for « exceeded », not only « ok ».
 
+**The bare home page (2026-12-08):** read without JavaScript, `index.html`'s `#root` now also says who does what (the organizer makes an account and sends the link), free with no ads or sold data, links to the privacy page and carries the « Bâti par marc.portal » credit. Guard: `designTokens.test.ts` (both links, no em-dash, no emoji).
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

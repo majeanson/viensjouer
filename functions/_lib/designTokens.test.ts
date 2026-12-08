@@ -45,6 +45,15 @@ describe('index.html without JavaScript', () => {
   it('has no em-dash', () => {
     expect(html).not.toContain('—')
   })
+  it('has no emoji', () => {
+    expect(html).not.toMatch(/\p{Extended_Pictographic}/u)
+  })
+  // A stranger walk read only this block and could not tell who runs the site or where children's data goes.
+  it('links to the privacy page and says who built it', () => {
+    const root = html.match(/<div id="root">([\s\S]*?)<\/div>/)?.[1] ?? ''
+    expect(root).toContain('<a href="/confidentialite">')
+    expect(root).toContain('<a href="https://marcportal.com" rel="noopener">marc.portal</a>')
+  })
 })
 
 describe('css custom properties', () => {

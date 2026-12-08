@@ -37,12 +37,24 @@ describe('isSpaRoute', () => {
   })
 
   it('accepts a code the way people write it, dots included (normalizeLinkCode forgives them)', () => {
-    for (const p of ['h7kq-3wpm', 'H7KQ3WPM', 'h7kq.3wpm', 'lune-miel', 'r/H7KQ.3WPM']) expect(isSpaRoute(p), p).toBe(true)
+    for (const p of ['h7kq-3wpm', 'H7KQ3WPM', 'h7kq.3wpm', 'lune-miel', 'abeille-ancre', 'Lune-Miel/', 'abcd-efgh', 'ABCD-EFGH/', 'r/H7KQ.3WPM']) expect(isSpaRoute(p), p).toBe(true)
   })
 
-  it('keeps a single segment with no dot: /phpinfo and /info go through the code door and stay 200', () => {
-    expect(isSpaRoute('phpinfo')).toBe(true)
-    expect(isSpaRoute('info')).toBe(true)
+  it('keeps the param routes open to any token', () => {
+    for (const p of ['r/abcd-efgh', 'w/lune-miel', 'stop/abc123', 'r/anything']) expect(isSpaRoute(p), p).toBe(true)
+  })
+
+  it('refuses a bare segment that is neither a page nor a code shape (the probes from the Cloudflare log)', () => {
+    for (const p of ['blog', 'panel', 'nova', 'inicio', 'horizon', 'wp-admin', 'phpinfo', 'info', 'Blog/', 'abc-defg']) expect(isSpaRoute(p), p).toBe(false)
+  })
+
+  it('keeps 8-letter words like /register and /password at 200: a real old code can look exactly like that', () => {
+    expect(isSpaRoute('register')).toBe(true)
+    expect(isSpaRoute('password')).toBe(true)
+  })
+
+  it('refuses two-part probes whose first part is no route', () => {
+    for (const p of ['admin/dashboard', 'password/reset']) expect(isSpaRoute(p), p).toBe(false)
   })
 
   it('refuses the probes from the Cloudflare log and their kin', () => {
@@ -109,7 +121,11 @@ describe('the Worker in front of the assets', () => {
   })
 
   it('keeps a page and a code at 200', async () => {
-    for (const p of ['/', '/rencontres', '/phpinfo']) expect((await get(p)).status, p).toBe(200)
+    for (const p of ['/', '/rencontres', '/lune-miel', '/h7kq.3wpm', '/r/abcd-efgh', '/stop/abc123']) expect((await get(p)).status, p).toBe(200)
+  })
+
+  it('answers a bare unknown word with a 404', async () => {
+    for (const p of ['/blog', '/horizon', '/admin/dashboard']) expect((await get(p)).status, p).toBe(404)
   })
 
   it('keeps real files at 200', async () => {

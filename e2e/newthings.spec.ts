@@ -289,6 +289,8 @@ test('the front page explains how it works, including that nothing is sent unles
   await expect(how).toContainText('par courriel, par texto, ou avec une carte à imprimer. Rien n’est envoyé sans que tu le décides.')
   await expect(how).toContainText('Pas de compte, pas d’application à installer.')
   await expect(how).toContainText('reçoit les nouvelles dans l’appli, et sur son téléphone si elle le permet')
+  // a stranger asked « is it free? I'd assume a catch »: the door says so, in the same words as index.html's no-JS block
+  await expect(page.getByText('Gratuit, sans publicité. Aucune donnée vendue, aucun profil public.')).toBeVisible()
 })
 
 // ---- simple by default, deeper for the curious ------------------------------------------------------------------------

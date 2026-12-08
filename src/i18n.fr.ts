@@ -30,6 +30,7 @@ export const FR = {
     cardPlaceholder: 'lune miel',
     cardGo: 'Ouvrir',
     cardBad: 'Il faut deux mots, comme lune miel.',
+    promise: 'Gratuit, sans publicité. Aucune donnée vendue, aucun profil public.',
   },
   auth: {
     email: 'Courriel',

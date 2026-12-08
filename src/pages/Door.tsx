@@ -89,6 +89,7 @@ export function Door() {
           <p className="muted small">{t.door.how.note}</p>
         </div>
       </details>
+      <p className="small" style={{ textAlign: 'center' }}>{t.door.promise}</p>
       <p className="small" style={{ textAlign: 'center' }}><Link to="/confidentialite">{t.privacy.link}</Link></p>
       <Credit />
       </main>

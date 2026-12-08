@@ -32,6 +32,7 @@ export const EN: Core = {
     cardPlaceholder: 'moon honey',
     cardGo: 'Open',
     cardBad: 'It takes two words, like moon honey.',
+    promise: 'Free, no ads. No data sold, no public profile.',
   },
   auth: {
     email: 'Email',

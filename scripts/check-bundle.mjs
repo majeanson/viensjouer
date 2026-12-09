@@ -37,7 +37,11 @@ const CSS_GZ = 6 * KB
 // flight. Header and Face now ride along with the pages that use them, and OfflineNotice left ErrorBoundary.tsx for its
 // own file (only Shell and Reply show it). 95.1 -> 93.6 KB on Vite 8.4.0 (the lockfile's; a stale 8.3.5 install
 // prints 95.0, 96.7 before: run `npm ci`), so the cap ratchets 96 -> 94 KB.
-const FIRST_LOAD_GZ = 94 * KB
+// 2026-12-09: the Dependabot bump (#14, Vite 8.4.0 -> 8.4.1) put it back at 93.9 KB. The whole icon set (Icon.tsx) sat in
+// the entry for one alert icon on ErrorBoundary's crash card; that card now draws it from IconFrame.tsx (the svg frame
+// and that one path), and Icon became a shared chunk that Reply and Door modulepreload in parallel with themselves.
+// 93.9 -> 91.7 KB on Vite 8.4.1, so the cap ratchets 94 -> 93 KB.
+const FIRST_LOAD_GZ = 93 * KB
 
 const files = readdirSync(ASSETS)
 const gz = (f) => gzipSync(readFileSync(join(ASSETS, f))).length

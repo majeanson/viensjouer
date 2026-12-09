@@ -8,6 +8,7 @@
 | Piece | Use it for | Notes |
 | --- | --- | --- |
 | `Icon` | A small glyph in front of a label, heading or fold summary | Decorative (`aria-hidden`), never alone, never an emoji. `kindIcon` maps a rencontre kind. `BigAction` (same file, so the bundle splits as before) is the one main action of a page: a wide centred tile, icon above the words, right under the title; the rest of the page stays smaller. |
+| `IconFrame` | The svg frame every `Icon` is drawn in, and the `ALERT` path | Only for what the first load must draw (ErrorBoundary's crash card), so the whole icon set stays out of the entry. Everywhere else, `Icon`. |
 | `Face` | A person's photo, else their initial | Optional like every photo. Ink on a hex colour comes from `lib/palette.ts` `inkOn` (contrast), tokens set their own. |
 | `AvatarPicker` | Choosing a face for a child or parent | Small square JPEG; no bucket, no button. |
 | `CoverPicture` | The one cover picture of a rencontre | Host add / change / remove with undo. |

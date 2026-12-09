@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ALERT, IconFrame } from './IconFrame'
 
 // One small icon set (24 px grid, 2 px round stroke, currentColor), drawn inline so there is nothing to
 // download, nothing to cache and nothing to theme: the icon takes the colour of its text. They sit in front of
@@ -19,7 +20,7 @@ const P: Record<string, ReactNode> = {
   repeat: <><path d="m17 2 4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="m7 22-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></>,
   mail: <><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></>,
   phone: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />,
-  alert: <><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4M12 17h.01" /></>,
+  alert: ALERT,
   cake: <><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" /><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" /><path d="M2 21h20M7 8v3M12 8v3M17 8v3M7 4h.01M12 4h.01M17 4h.01" /></>,
   tree: <><path d="M12 22v-5" /><path d="M12 2 6.5 9.5H9L5 15h14l-4-5.5h2.5z" /></>,
   camera: <><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" /><circle cx="12" cy="13" r="3" /></>,
@@ -55,11 +56,7 @@ const P: Record<string, ReactNode> = {
 export type IconName = keyof typeof P
 
 export function Icon({ name, className = '' }: { name: IconName; className?: string }) {
-  return (
-    <svg className={`ico ${className}`} viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      {P[name]}
-    </svg>
-  )
+  return <IconFrame className={className}>{P[name]}</IconFrame>
 }
 
 // The icon of a kind of rencontre.

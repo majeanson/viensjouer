@@ -54,6 +54,16 @@ describe('index.html without JavaScript', () => {
     expect(root).toContain('<a href="/confidentialite">')
     expect(root).toContain('<a href="https://marcportal.com" rel="noopener">marc.portal</a>')
   })
+  // The same stranger walk found it French only with no way to switch. The regex above stops at the first </div>,
+  // so the English must stay in <p lang="en"> (a nested div would hide the rest of #root from these checks).
+  it('says it in English too, links included', () => {
+    const root = html.match(/<div id="root">([\s\S]*?)<\/div>/)?.[1] ?? ''
+    const en = [...root.matchAll(/<p lang="en">([\s\S]*?)<\/p>/g)].map((m) => m[1]).join('\n')
+    expect(en.replace(/<[^>]*>/g, '').trim()).not.toBe('')
+    expect(en).toContain('<a href="/confidentialite">Privacy</a>')
+    expect(en).toContain('Built by <a href="https://marcportal.com" rel="noopener">marc.portal</a>')
+    expect(root.indexOf('lang="en"')).toBeGreaterThan(root.indexOf('Bâti par'))
+  })
 })
 
 describe('css custom properties', () => {

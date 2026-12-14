@@ -25,24 +25,24 @@
     "check:all": "npm run verify && npm run e2e:ci && npm run e2e:real"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-query": "^5.108.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@cloudflare/workers-types": "^5.20261202.1",
-    "@playwright/test": "^1.65.2",
-    "@types/node": "^26.6.11",
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "happy-dom": "^21.0.4",
-    "knip": "^6.51.1",
+    "knip": "^6.55.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.173.1"
   }
 }

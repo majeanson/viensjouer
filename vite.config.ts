@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { privacyPage } from './functions/_lib/privacyPage.ts'
 import { headersFileSource } from './functions/_lib/securityHeaders.ts'
 
 // SPA build. `npm run cf:dev` (wrangler dev, :8787) serves dist/ + the Worker; plain
@@ -30,6 +31,24 @@ function versionJson(): Plugin {
   }
 }
 
+// /confidentialite as a real file: the built index.html with the privacy text inside #root, for readers without
+// JavaScript. A 'post' hook, so index.html already carries its hashed script and stylesheet tags.
+function privacyHtml(): Plugin {
+  return {
+    name: 'privacy-html',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const index = bundle['index.html']
+        if (index?.type !== 'asset') throw new Error('privacy-html: no index.html in the bundle')
+        const html = typeof index.source === 'string' ? index.source : new TextDecoder().decode(index.source)
+        this.emitFile({ type: 'asset', fileName: 'confidentialite.html', source: privacyPage(html) })
+      },
+    },
+  }
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -42,6 +61,7 @@ export default defineConfig({
         this.emitFile({ type: 'asset', fileName: '_headers', source: headersFileSource() })
       },
     },
+    privacyHtml(),
     versionJson(),
   ],
   server: { proxy: { '/api': 'http://localhost:8787' } },

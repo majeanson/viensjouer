@@ -22,6 +22,8 @@
 
 **The bare home page (2026-12-08):** read without JavaScript, `index.html`'s `#root` now also says who does what (the organizer makes an account and sends the link), free with no ads or sold data, links to the privacy page and carries the « Bâti par marc.portal » credit. Guard: `designTokens.test.ts` (both links, no em-dash, no emoji). 2026-12-09: the same points follow in English as `<p lang="en">` (wording from `i18n.en.ts`, French first, `<html lang>` unchanged); kept as `<p>`, not a nested div, because the test's `#root` regex stops at the first `</div>`.
 
+**The bare privacy page (2026-12-16):** `/confidentialite` read without JavaScript now carries the real text, French then English. The build emits `dist/confidentialite.html` (`functions/_lib/privacyPage.ts`, called from `vite.config.ts`): the built `index.html` with `#root` filled from `PRIVACY_FR` / `PRIVACY_EN`. The assets layer serves it at `/confidentialite`; a changed `index.html` it cannot fill fails the build.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

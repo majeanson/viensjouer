@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useRef } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './lib/auth'
 const Door = lazy(() => import('./pages/Door').then((m) => ({ default: m.Door })))
@@ -35,11 +35,18 @@ function CodeOrHome() {
 }
 function Private({ children }: { children: React.ReactNode }) {
   const { loading, me } = useAuth()
+  const { pathname, search, hash } = useLocation()
   const t = useT()
+  // A parent whose session is gone, or who opens a mail link on another device, signs in and lands on the page
+  // they asked for: the address rides in router state, never in the URL (no open redirect). Once this page has
+  // seen a signed-in parent, losing the session is a sign-out or an erased account, and the next person to sign
+  // in on this device must not be sent to it.
+  const seen = useRef(false)
+  if (me.signedIn) seen.current = true
   // A head start only: if it fails, the lazy Shell below fails too and the ErrorBoundary says so.
   loadShell().catch(() => {})
   if (loading) return <p className="shell muted">{t.common.loading}</p>
-  if (!me.signedIn) return <Navigate to="/" replace />
+  if (!me.signedIn) return <Navigate to="/" replace state={seen.current ? undefined : { from: pathname + search + hash }} />
   return <Shell>{children}</Shell>
 }
 

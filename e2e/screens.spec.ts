@@ -152,6 +152,63 @@ test.describe('old addresses and unknown ones', () => {
   })
 })
 
+// A mail or a notification links to one rencontre; a parent whose session is gone (or who reads mail on another device) signs in and
+// should land there, not on the list. `auth/me` turns signed in once the stubbed login, signup or trial answers.
+test.describe('signing in returns to the page that was asked for', () => {
+  const me = { signedIn: true, email: 'm@example.com', displayName: 'Marc', household: { id: 'h', name: 'Les Jeanson', tz: 'America/Toronto' }, mail: false, demo: false }
+  const session = (start: boolean) => {
+    let on = start
+    return {
+      'GET auth/me': () => ({ json: on ? me : { signedIn: false } }),
+      'POST auth/login': () => ((on = true), { json: { ok: true } }),
+      'POST demo': () => ((on = true), { json: { ok: true } }),
+      'POST auth/logout': () => ((on = false), { json: { ok: true } }),
+    }
+  }
+  const line = 'Connecte-toi pour ouvrir cette page.'
+  const logIn = async (page: Page) => {
+    await page.locator('input[name=email]').fill('m@example.com')
+    await page.locator('input[name=password]').fill('un-mot-de-passe-long')
+    await page.getByRole('button', { name: 'Entrer', exact: true }).click()
+  }
+
+  test('a login goes back to the rencontre, with its query and hash', async ({ page }) => {
+    await stub(page, session(false))
+    await page.goto('/rencontres/e1?x=1#i1')
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByText(line)).toBeVisible()
+    await logIn(page)
+    await expect(page).toHaveURL(/\/rencontres\/e1\?x=1#i1$/)
+  })
+
+  test('the trial is a new household: it starts on Rencontres', async ({ page }) => {
+    await stub(page, session(false))
+    await page.goto('/rencontres/e1?x=1#i1')
+    await expect(page.getByText(line)).toBeVisible()
+    await page.getByRole('button', { name: 'Essayer sans compte' }).click()
+    await expect(page).toHaveURL(/\/rencontres$/)
+  })
+
+  test('after a sign-out from the menu, the next login does not return to the last page', async ({ page }) => {
+    await stub(page, session(true))
+    await page.goto('/amis')
+    await page.locator('[aria-controls=me-menu]').click()
+    await page.getByRole('button', { name: 'Déconnexion' }).click()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.locator('input[name=email]')).toBeVisible()
+    await expect(page.getByText(line)).toHaveCount(0)
+    await logIn(page)
+    await expect(page).toHaveURL(/\/rencontres$/)
+  })
+
+  test('the front page opened directly shows no line', async ({ page }) => {
+    await stub(page, session(false))
+    await page.goto('/')
+    await expect(page.locator('input[name=email]')).toBeVisible()
+    await expect(page.getByText(line)).toHaveCount(0)
+  })
+})
+
 test.describe('the front page doors, in both themes', () => {
   for (const scheme of ['light', 'dark'] as const) {
     test(`signed out: the door, the privacy page and the forgot page have no serious accessibility violation (${scheme})`, async ({ page }) => {

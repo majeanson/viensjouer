@@ -24,6 +24,8 @@
 
 **The bare privacy page (2026-12-16):** `/confidentialite` read without JavaScript now carries the real text, French then English. The build emits `dist/confidentialite.html` (`functions/_lib/privacyPage.ts`, called from `vite.config.ts`): the built `index.html` with `#root` filled from `PRIVACY_FR` / `PRIVACY_EN`. The assets layer serves it at `/confidentialite`; a changed `index.html` it cannot fill fails the build.
 
+**Back to the asked page after login (2026-12-17):** a signed-out parent opening a mail or notification link (`/rencontres/<id>#…`, `/amis`, `/compte?tab=…`) gets « Connecte-toi pour ouvrir cette page. » on the Door and, after a login, lands on that page. The address rides in router state (`Private` in `src/router.tsx` passes `from`), never in the URL, and `Door` only follows a single-slash path. Signup and the trial always start on `/rencontres`; a sign-out or an erased account never remembers the page (`Private` drops `from` once it has seen a signed-in parent). Guard: `e2e/screens.spec.ts` « signing in returns to the page that was asked for ».
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

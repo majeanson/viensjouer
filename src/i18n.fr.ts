@@ -17,6 +17,7 @@ export const FR = {
       note: 'Une famille avec un compte reçoit les nouvelles dans l’appli, et sur son téléphone si elle le permet. Les autres, seulement les courriels et rappels demandés.',
     },
     pitch: 'Ton enfant veut voir son ami. Toi, tu veux que ça se fasse sans vingt messages. Crée la rencontre, envoie le lien, l’autre parent répond sans compte.',
+    signInFirst: 'Connecte-toi pour ouvrir cette page.',
     kinds: ['Au parc', 'Chez nous', 'Une fête'],
     login: 'Se connecter',
     signup: 'Créer mon compte',

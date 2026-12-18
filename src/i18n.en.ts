@@ -19,6 +19,7 @@ export const EN: Core = {
       note: 'A family with an account gets the news in the app, and on its phone if it allows it. The others only get the emails and reminders they asked for.',
     },
     pitch: 'Your child wants to see their friend. You want it to happen without twenty messages. Create the get-together, send the link, the other parent answers with no account.',
+    signInFirst: 'Sign in to open this page.',
     kinds: ['At the park', 'At our place', 'A party'],
     login: 'Sign in',
     signup: 'Create my account',

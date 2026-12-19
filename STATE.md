@@ -26,6 +26,8 @@
 
 **Back to the asked page after login (2026-12-17):** a signed-out parent opening a mail or notification link (`/rencontres/<id>#…`, `/amis`, `/compte?tab=…`) gets « Connecte-toi pour ouvrir cette page. » on the Door and, after a login, lands on that page. The address rides in router state (`Private` in `src/router.tsx` passes `from`), never in the URL, and `Door` only follows a single-slash path. Signup and the trial always start on `/rencontres`; a sign-out or an erased account never remembers the page (`Private` drops `from` once it has seen a signed-in parent). Guard: `e2e/screens.spec.ts` « signing in returns to the page that was asked for ».
 
+**A failed session check is not a sign-out (2026-12-18):** the server says signed-out only with a 200 `{ signedIn: false }`, so a thrown `auth/me` (timeout, 5xx, no signal) now keeps the last known `me` and sets `failed` on the auth context (`src/lib/auth.tsx`). `Private` and `/garder` show `QueryError` with « Réessayer » on the same address instead of the login form; mid-visit (Account refreshes after each save) the page stays. Logins, joins and resets whose write worked but whose refresh failed meet that retry on `/rencontres`. Known gap: erasing the household and then a failed refresh leaves the stale session in memory until a reload. Guard: `e2e/auth-blip.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

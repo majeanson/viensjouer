@@ -6,16 +6,19 @@ import { useAuth } from '../lib/auth'
 import { useT } from '../i18n'
 import { Header } from '../components/Header'
 import { Icon } from '../components/Icon'
+import { QueryError } from '../components/QueryError'
 
 // « Garder ma maisonnée » (/garder) — a trial parent turns the sandbox into a real account
 // in place: same children, families and rencontres, a real email and password.
 export function Keep() {
   const t = useT()
   const nav = useNavigate()
-  const { me, refresh, loading } = useAuth()
+  const { me, refresh, loading, failed } = useAuth()
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   if (loading) return <p className="shell muted">{t.common.loading}</p>
+  // A failed check is not « no trial here »: offer the retry rather than sending the trial parent away.
+  if (!me.signedIn && failed) return <QueryError page error={null} onRetry={() => void refresh()} />
   if (!me.demo) return <Navigate to={me.signedIn ? '/rencontres' : '/'} replace />
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()

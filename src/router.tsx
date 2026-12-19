@@ -26,6 +26,7 @@ import { useT } from './i18n'
 import { CODE_RE } from './lib/link'
 import { usePageTitle } from './lib/pageTitle'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { QueryError } from './components/QueryError'
 
 // `/r/:token` — and its paper spelling, a bare `/<xxxx-xxxx>` — is the one route a
 // stranger lands on; everything else is the host's.
@@ -34,7 +35,7 @@ function CodeOrHome() {
   return CODE_RE.test(code) ? <Reply /> : <Navigate to="/" replace />
 }
 function Private({ children }: { children: React.ReactNode }) {
-  const { loading, me } = useAuth()
+  const { loading, me, failed, refresh } = useAuth()
   const { pathname, search, hash } = useLocation()
   const t = useT()
   // A parent whose session is gone, or who opens a mail link on another device, signs in and lands on the page
@@ -46,6 +47,9 @@ function Private({ children }: { children: React.ReactNode }) {
   // A head start only: if it fails, the lazy Shell below fails too and the ErrorBoundary says so.
   loadShell().catch(() => {})
   if (loading) return <p className="shell muted">{t.common.loading}</p>
+  // The check failed and nobody is known: we do not know, so stay on this address with a retry instead of the
+  // login form (a login, join or reset whose write worked lands here too). A retry that answers signed out goes home.
+  if (!me.signedIn && failed) return <QueryError page error={null} onRetry={() => void refresh()} />
   if (!me.signedIn) return <Navigate to="/" replace state={seen.current ? undefined : { from: pathname + search + hash }} />
   return <Shell>{children}</Shell>
 }

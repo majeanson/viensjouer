@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { FR } from '../../src/i18n.fr'
+import { EN } from '../../src/i18n.en'
 
 // The design tokens are plain text in three kinds of file, so the build reads the text. (This lives beside the
 // other source-reading guards because the SPA's tsconfig has no Node types.)
@@ -63,6 +65,13 @@ describe('index.html without JavaScript', () => {
     expect(en).toContain('<a href="/confidentialite">Privacy</a>')
     expect(en).toContain('Built by <a href="https://marcportal.com" rel="noopener">marc.portal</a>')
     expect(root.indexOf('lang="en"')).toBeGreaterThan(root.indexOf('Bâti par'))
+  })
+  // The first-visit report found « no way in »: it said the organizer makes an account, not how. The labels come
+  // from the dictionaries so renaming a button on the Door fails here instead of leaving this page out of date.
+  it('names both ways to start, in both languages', () => {
+    const root = html.match(/<div id="root">([\s\S]*?)<\/div>/)?.[1] ?? ''
+    const text = root.replace(/<[^>]*>/g, '')
+    for (const label of [FR.door.noAccount, FR.trial.button, EN.door.noAccount, EN.trial.button]) expect(text).toContain(label)
   })
 })
 

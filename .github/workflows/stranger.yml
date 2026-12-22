@@ -36,3 +36,13 @@ jobs:
         env:
           REAL_URL: https://viensjouer.marc-jeanson.workers.dev
           WALK_KEY: ${{ secrets.WALK_KEY }}
+      # What the page showed when a spec failed (its accessibility snapshot), so a red night can be read afterwards: the
+      # 2026-12-17 failure left only « element(s) not found ». Never the trace.zip: it records request headers, x-walk-key included.
+      - name: Keep what the failing page showed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: walk-error-context
+          path: test-results/**/error-context.md
+          retention-days: 14
+          if-no-files-found: ignore

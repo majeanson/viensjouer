@@ -38,6 +38,7 @@ test('every screen, real data, both themes, narrow and wide', async ({ browser }
   const made = (await call<{ id: string }>(seedCtx, 'post', 'encounters', { childId: kid, kind: 'home', title: 'Goûter chez nous avec un titre assez long pour vérifier que rien ne déborde', startsAt: inDays(2, 15), endsAt: inDays(2, 17), place: 'Chez nous, un endroit au nom plutôt long', address: '12 rue des Érables, Montréal', note: 'Apportez une collation', scope: 'family', invite: [lea, max], slots: [inDays(3, 15)], details: { planB: 'Dans le salon' } })).body.id
   const detail = (await call<{ invitations: { id: string; token: string; friend_family_id: string }[] }>(seedCtx, 'get', `encounters?id=${made}`)).body
   const forLea = detail.invitations.find((i) => i.friend_family_id === lea)!
+  const maxToken = detail.invitations.find((i) => i.friend_family_id === max)!.token
   await call(seedCtx, 'patch', 'invitations', { id: forLea.id, reply: 'yes' })
   await call(seedCtx, 'post', 'messages', { encounterId: made, text: 'On sonne à la porte bleue, merci de ne pas klaxonner' })
   await call(seedCtx, 'post', 'bring', { encounter: made, label: 'la collation' })
@@ -64,8 +65,13 @@ test('every screen, real data, both themes, narrow and wide', async ({ browser }
       // the invitation page, from the family's side, before and after answering
       const guest = await browser.newContext({ viewport: { width, height: 700 }, colorScheme: scheme, locale: 'fr-CA' })
       const gp = await guest.newPage()
-      const maxToken = (await call<{ invitations: { token: string; friend_family_id: string }[] }>(await browser.newContext({ storageState: state }), 'get', `encounters?id=${made}`)).body.invitations.find((i) => i.friend_family_id === max)!.token
+      // Wait for the card itself, not a fixed 5 s for a heading. On 2026-12-17 (run 50093562360) this fresh page showed no
+      // heading within 5 s, and nothing could tell a slow first load from a refused card: the page looks the same (no heading)
+      // while loading and after an error. Now a slow card is simply waited for, and a refused one fails here with its status.
+      const card = gp.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === `/api/r/${maxToken}`)
       await gp.goto(`/${maxToken}`)
+      const res = await card
+      expect(res.status(), `the invitation's card answered ${res.status()}${res.ok() ? '' : `: ${await res.text()}`}`).toBe(200)
       await check(gp, `invitation (unanswered) ${width}px ${scheme}`)
       // answered once (the first pass), then seen answered on every later one
       const ask = gp.getByRole('button', { name: 'Oui, on y sera' })

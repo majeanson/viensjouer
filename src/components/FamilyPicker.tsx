@@ -15,6 +15,7 @@ import { Icon } from './Icon'
 // Controlled: the parent owns the Set. Shared by the new-rencontre form and the windows.
 // Shared circles (when given): one button picks the whole circle, like a group; members who are not in my book are listed under the
 // circle's name with first names only. A member who is also in my book is ticked through my own entry (the server says which).
+// `loaded` false (still loading, or the read failed): the book is unknown, so nothing says it is empty.
 export function FamilyPicker({ families, groups, circles = [], selected, onChange, loaded = true }: { families: Family[]; groups: Group[]; circles?: SharedCircle[]; selected: Set<string>; onChange: (s: Set<string>) => void; loaded?: boolean }) {
   const t = useT()
   const qc = useQueryClient()
@@ -86,7 +87,7 @@ export function FamilyPicker({ families, groups, circles = [], selected, onChang
           <span><strong>{f.child_first_name}</strong> <span className="muted small">· {f.parent_name}</span></span>
         </label>
       ))}
-      {families.length === 0 && circles.length === 0 && <p className="muted">{t.encounters.noFamilies}</p>}
+      {loaded && families.length === 0 && circles.length === 0 && <p className="muted">{t.encounters.noFamilies}</p>}
       {circles.map((c) => {
         const ids = circleIds(c)
         if (!ids.length) return null

@@ -11,7 +11,7 @@ export function QueryError({ error, onRetry, dead, page = false }: { error: unkn
   const body = (
     <div className="notice notice--err" role="alert">
       <span>{gone ? dead : offline ? t.common.offline : t.common.error}</span>
-      {!gone && <button className="btn btn--small" onClick={onRetry}>{t.common.tryAgain}</button>}
+      {!gone && <button type="button" className="btn btn--small" onClick={onRetry}>{t.common.tryAgain}</button>}
     </div>
   )
   return page ? <div className="shell">{body}</div> : body

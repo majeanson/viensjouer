@@ -6,6 +6,7 @@ import { K } from '../lib/query'
 import { useT } from '../i18n'
 import { fromLocalInput, toLocalInput } from '../lib/format'
 import { FamilyPicker } from '../components/FamilyPicker'
+import { QueryError } from '../components/QueryError'
 import type { Child, Family, Group, SharedCircle } from '../lib/types'
 import { WhenInput } from '../components/WhenInput'
 import { Icon } from '../components/Icon'
@@ -37,6 +38,10 @@ export function Windows() {
   })
 
   const children = kids.data?.children ?? []
+  // One error for both reads, beside the first choice that is missing; its retry asks again only for what failed.
+  const failed = [kids, fams].filter((r) => r.isError && !r.data)
+  const readError = failed.length > 0 && <QueryError error={failed[0].error} onRetry={() => failed.forEach((r) => void r.refetch())} />
+  const kidsFailed = kids.isError && !kids.data
   const pickedChild = childId ?? children[0]?.id ?? null
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -64,6 +69,7 @@ export function Windows() {
       {err && <div className="notice notice--err" role="alert">{err}</div>}
       <form className="card" onSubmit={submit}>
           <h3><Icon name="smile" />{t.encounters.whoInvites}</h3>
+          {kidsFailed && readError}
           <div className="seg" style={{ marginBottom: '0.75rem' }}>
             {children.map((c) => (
               <button type="button" key={c.id} className={`btn ${pickedChild === c.id ? 'btn--on' : ''}`} onClick={() => setChildId(c.id)}>{c.first_name}</button>
@@ -73,6 +79,7 @@ export function Windows() {
           <div className="field"><span><Icon name="clock" />{t.windows.to}</span><WhenInput name="endsAt" label={t.windows.to} defaultValue={toLocalInput(defaultStart + 3 * 3600)} /></div>
           <label className="field"><span><Icon name="note" />{t.encounters.note}</span><input className="input" name="note" maxLength={500} placeholder={t.windows.notePlaceholder} /></label>
           <h3><Icon name="users" />{t.encounters.invite}</h3>
+          {!kidsFailed && readError}
           <FamilyPicker loaded={!!fams.data} families={fams.data?.families ?? []} groups={grp.data?.groups ?? []} circles={shared.data?.circles ?? []} selected={picked} onChange={setPicked} />
           <div className="cluster" style={{ marginTop: '0.75rem' }}>
             <button className="btn btn--primary" disabled={create.isPending || picked.size === 0 || !pickedChild}>{t.windows.create}</button>

@@ -10,6 +10,7 @@ import type { Child, Encounter, Family, InvitationSummary, OpenWindow } from '..
 import { Icon, kindIcon } from '../components/Icon'
 import { EmptyState } from '../components/EmptyState'
 import { PageHead } from '../components/PageHead'
+import { QueryError } from '../components/QueryError'
 import { WindowRow } from '../components/WindowRow'
 import { FirstSteps } from '../components/FirstSteps'
 import { PartnerNudge, nudgeDue } from '../components/PartnerNudge'
@@ -112,7 +113,11 @@ export function Encounters({ compact = false }: { compact?: boolean }) {
   }
   ahead.sort((a, b) => a.at - b.at)
 
-  const ready = q.data && cal.data && kids.data && fams.data
+  // The page is whole only with all five. A read that failed with nothing to show ends the skeleton and offers a retry (of the failed
+  // ones only); a failed refresh over older data says nothing. No empty state before then: we do not know that it is empty.
+  const reads = [q, cal, wins, kids, fams]
+  const ready = reads.every((r) => r.data)
+  const failed = reads.filter((r) => r.isError && !r.data)
   const nothing = ready && ahead.length === 0 && past.length === 0
   const noChild = (kids.data?.children ?? []).length === 0
   const noFriend = (fams.data?.families ?? []).length === 0
@@ -122,7 +127,8 @@ export function Encounters({ compact = false }: { compact?: boolean }) {
       <PageHead level={compact ? 2 : 1} title={t.encounters.title} action={!nothing && <Link to="/rencontres/nouvelle" className="btn btn--primary btn--small"><Icon name="plus" />{t.encounters.new}</Link>} />
       <PartnerNudge ready={past.length > 0} />
       <InstallOffer hold={nudgeDue(past.length > 0, me)} />
-      {!ready && <div role="status" aria-busy="true" aria-label={t.common.loading}>{[0, 1, 2].map((n) => <div key={n} className="card skeleton" />)}</div>}
+      {failed.length > 0 && <QueryError error={failed[0].error} onRetry={() => failed.forEach((r) => void r.refetch())} />}
+      {!ready && failed.length === 0 && <div role="status" aria-busy="true" aria-label={t.common.loading}>{[0, 1, 2].map((n) => <div key={n} className="card skeleton" />)}</div>}
       {nothing && <FirstSteps noChild={noChild} noFriend={noFriend} />}
       {ready && !nothing && ahead.length === 0 && <EmptyState>{t.encounters.empty}</EmptyState>}
       {ahead.length > 0 && <h2 className="muted small" style={{ marginTop: '1rem' }}>{t.encounters.upcoming}</h2>}

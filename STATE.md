@@ -28,6 +28,8 @@
 
 **A failed session check is not a sign-out (2026-12-18):** the server says signed-out only with a 200 `{ signedIn: false }`, so a thrown `auth/me` (timeout, 5xx, no signal) now keeps the last known `me` and sets `failed` on the auth context (`src/lib/auth.tsx`). `Private` and `/garder` show `QueryError` with « Réessayer » on the same address instead of the login form; mid-visit (Account refreshes after each save) the page stays. Logins, joins and resets whose write worked but whose refresh failed meet that retry on `/rencontres`. Known gap: erasing the household and then a failed refresh leaves the stale session in memory until a reload. Guard: `e2e/auth-blip.spec.ts`.
 
+**A failed read on the main screens (2026-12-22):** `/rencontres` (phone and two-pane), `/rencontres/nouvelle` and its « Je suis libre » tab show one `QueryError` with « Réessayer » when a needed read failed with no data, instead of an endless skeleton, a dead button or a false « Pas encore de famille ». The retry asks only for what failed; loaded rencontres and typed text stay; a failed refresh over older data and the optional reads stay silent. Guard: `e2e/failed-reads.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

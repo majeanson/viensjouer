@@ -10,6 +10,7 @@ import { WhyMany } from '../components/WhyMany'
 import { resizeToJpeg } from '../lib/photo'
 import { FREQUENCIES, MAX_OCCURRENCES, repeatTimes, type Frequency } from '../lib/repeat'
 import { FamilyPicker } from '../components/FamilyPicker'
+import { QueryError } from '../components/QueryError'
 import { HomeCardForm } from '../components/HomeCard'
 import { Windows } from './Windows'
 import type { Child, Encounter, Family, Group, Invitation, Kind, SharedCircle } from '../lib/types'
@@ -121,9 +122,15 @@ export function EncounterNew() {
     if (last) { setQuickPlace(last.place); setQuickN((n) => n + 1) }
   }, [placesQ.data, from, params, kind])
   const children = kids.data?.children ?? []
+  // One error for both reads, beside the first choice that is missing; its retry asks again only for what failed.
+  const failed = [kids, fams].filter((r) => r.isError && !r.data)
+  const readError = failed.length > 0 && <QueryError error={failed[0].error} onRetry={() => failed.forEach((r) => void r.refetch())} />
+  const kidsFailed = kids.isError && !kids.data
+  const famsFailed = fams.isError && !fams.data
   function fill(text = say) {
     const q = parseQuick(text, fams.data?.families ?? [])
-    setSayMiss(!q.kind && !q.startsAt && !q.place && q.familyIds.length === 0)
+    // With the friends unread, a name in the sentence cannot be recognized: the read error says so, not « pas compris ».
+    setSayMiss(!famsFailed && !q.kind && !q.startsAt && !q.place && q.familyIds.length === 0)
     if (q.kind) chooseKind(q.kind)
     if (q.startsAt) setStart(toLocalInput(q.startsAt))
     if (q.place) { setQuickPlace(q.place); setQuickN((n) => n + 1) }
@@ -143,12 +150,18 @@ export function EncounterNew() {
   const prevEnd = prev?.ends_at ? toLocalTime(prev.ends_at) : ''
 
   // A sentence typed on the first-steps card arrives in the address and fills the form once, when the friends are known.
-  const sayApplied = useRef(false)
+  // If that read failed it fills the rest right away, and a later success only ticks the friends: filling again would erase what was typed.
+  const sayApplied = useRef<'no' | 'withoutFriends' | 'done'>('no')
   useEffect(() => {
-    if (sayApplied.current || !fams.data || !params.get('say')) return
-    sayApplied.current = true
-    fill(params.get('say') ?? '')
-  }, [fams.data])
+    const text = params.get('say')
+    if (!text || sayApplied.current === 'done' || (!fams.data && !famsFailed)) return
+    if (sayApplied.current === 'no') fill(text)
+    else if (fams.data) {
+      const ids = parseQuick(text, fams.data.families).familyIds
+      setPicked((p) => new Set([...p, ...ids]))
+    }
+    sayApplied.current = fams.data ? 'done' : 'withoutFriends'
+  }, [fams.data, famsFailed])
 
   // Members of a shared circle who are not in my book have an account: the server can always mail them (their address stays hidden).
   const bookIds = new Set((fams.data?.families ?? []).map((f) => f.id))
@@ -238,6 +251,7 @@ export function EncounterNew() {
         <form onSubmit={submit}>
           {err && <div className="notice notice--err" role="alert">{err}</div>}
           <div className="card">
+            {kidsFailed && readError}
             {children.length > 1 && (
               <>
                 <h3><Icon name="smile" />{t.encounters.whoInvites}</h3>
@@ -260,6 +274,7 @@ export function EncounterNew() {
 
           <div className="card">
             <h3><Icon name="users" />{t.encounters.invite}</h3>
+            {!kidsFailed && readError}
             {lastIds.length > 0 && !lastIds.every((id) => picked.has(id)) && <button type="button" className="btn btn--small" onClick={() => setPicked((p) => new Set([...p, ...lastIds]))}><Icon name="history" />{t.form.sameAsLast}</button>}
             <FamilyPicker loaded={!!fams.data} families={fams.data?.families ?? []} groups={grp.data?.groups ?? []} circles={shared.data?.circles ?? []} selected={picked} onChange={setPicked} />
             {me.mail && picked.size > 0 && (

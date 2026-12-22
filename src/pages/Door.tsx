@@ -84,7 +84,7 @@ export function Door() {
         <label className="field"><span><Icon name="lock" />{t.auth.password}</span><input className="input" name="password" type="password" required minLength={8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
         {mode === 'signup' && health.data?.turnstile && <Turnstile siteKey={health.data.turnstile} action="signup" resetKey={tsTries} />}
         {mode === 'signup' && health.data?.invite && <label className="field"><span>{t.auth.invite}</span><input className="input" name="invite" required /></label>}
-        {err && <div className="notice notice--err">{err}</div>}
+        {err && <div className="notice notice--err" role="alert">{err}</div>}
         <button className="btn btn--primary btn--big" disabled={busy}>{busy ? t.auth.working : mode === 'login' ? t.auth.submitLogin : t.auth.submitSignup}</button>
         {mode === 'login' && health.data?.mail && <p className="small" style={{ margin: '0.75rem 0 0' }}><Link to="/oubli">{t.auth.forgot}</Link></p>}
       </ValidForm>

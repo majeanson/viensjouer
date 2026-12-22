@@ -46,6 +46,7 @@ export function Children({ embedded = false }: { embedded?: boolean }) {
       setErr(null)
       void invalidate()
     },
+    onMutate: () => setErr(null),
     onError: (e) => setErr(e.message),
   })
   const rm = useDeferredRemove()
@@ -84,7 +85,7 @@ export function Children({ embedded = false }: { embedded?: boolean }) {
           <button type="button" className="btn btn--small btn--icon" aria-label={t.children.add} title={t.children.add} onClick={() => { setPending(null); setEditing('new') }}><Icon name="plus" /></button>
         </div>
       ) : <PageHead title={t.children.title} action={!editing && <button type="button" className="btn btn--primary btn--small" onClick={() => { setPending(null); setEditing('new') }}><Icon name="plus" />{t.children.add}</button>} />}
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
       {q.isLoading && <Loading />}
       {q.isError && !q.data && <QueryError error={q.error} onRetry={() => void q.refetch()} />}
       {q.data && kids.length === 0 && !editing && <EmptyState>{t.children.empty}</EmptyState>}

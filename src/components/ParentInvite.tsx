@@ -32,7 +32,7 @@ export function ParentInvite() {
     <section style={{ marginTop: '1.5rem' }}>
       <h2><Icon name="users" />{t.parent.title}</h2>
       {!(q.data?.invites ?? []).length && <p className="muted small">{t.parent.hint}</p>}
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
       {(q.data?.invites ?? []).map((i) => (
         <div key={i.id} className="card">
           <div className="paper">{link(i.token)}</div>

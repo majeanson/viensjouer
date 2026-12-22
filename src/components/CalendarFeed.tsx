@@ -21,8 +21,8 @@ export function CalendarFeed() {
     setErr(null)
     void qc.invalidateQueries({ queryKey: ['cal-link'] })
   }
-  const make = useMutation({ mutationFn: () => api('cal-link', { method: 'POST', body: {} }), onSuccess: done, onError: (e) => setErr(e.message) })
-  const off = useMutation({ mutationFn: () => api('cal-link', { method: 'DELETE' }), onSuccess: done, onError: (e) => setErr(e.message) })
+  const make = useMutation({ mutationFn: () => api('cal-link', { method: 'POST', body: {} }), onSuccess: done, onMutate: () => setErr(null), onError: (e) => setErr(e.message) })
+  const off = useMutation({ mutationFn: () => api('cal-link', { method: 'DELETE' }), onSuccess: done, onMutate: () => setErr(null), onError: (e) => setErr(e.message) })
   if (me.demo || !q.data) return null
   const token = q.data.token
   const https = token ? `${location.origin}/api/feed/${token}` : ''
@@ -40,7 +40,7 @@ export function CalendarFeed() {
     <div className="card">
       <h2><Icon name="calendar" />{t.calfeed.title}</h2>
       {!token && <p className="muted small">{t.calfeed.hint}</p>}
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
       {!token ? (
         <button className="btn" disabled={make.isPending} onClick={() => make.mutate()}>{t.calfeed.make}</button>
       ) : (

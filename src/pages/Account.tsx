@@ -104,7 +104,8 @@ export function Account() {
             <p className="muted small" style={{ margin: '0.75rem 0 0', overflowWrap: 'anywhere' }}><Icon name="mail" />{me.email}</p>
             </div>
             </div>
-            {err && <div className="notice notice--err" style={{ marginTop: '0.75rem' }}>{err}</div>}
+            {/* One err, two sections: only the open one draws it, so one failure is one alert. */}
+            {err && tab === 'profile' && <div className="notice notice--err" role="alert" style={{ marginTop: '0.75rem' }}>{err}</div>}
             {me.mail && !me.demo && (
               <details className="fold" style={{ marginTop: '1rem' }}>
                 <summary><span><Icon name="mail" />{t.profile.emails}</span></summary>
@@ -237,7 +238,7 @@ export function Account() {
               {me.demo ? <p className="muted small">{t.account.demoNote}</p> : <p className="muted small">{t.account.deleteHint}</p>}
               {!me.demo && <label className="field"><span><Icon name="lock" />{t.account.password}</span><input className="input" name="password" type="password" required autoComplete="current-password" /></label>}
               <label className="check"><input type="checkbox" required /><span>{t.account.confirm}</span></label>
-              {err && <div className="notice notice--err">{err}</div>}
+              {err && tab === 'data' && <div className="notice notice--err" role="alert">{err}</div>}
               <button className="btn btn--danger" disabled={busy}>{busy ? t.auth.working : t.account.deleteBtn}</button>
             </ValidForm>
           </>

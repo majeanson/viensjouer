@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { K } from '../lib/query'
@@ -47,12 +48,13 @@ export function FamilyPicker({ families, groups, circles = [], selected, onChang
     const val = (n: string) => (box.querySelector<HTMLInputElement>(`[name=${n}]`)?.value ?? '').trim()
     const childFirstName = val('childFirstName')
     const parentName = val('parentName')
+    // Flushed: this check can fail again at once, and an alert that never left the page is not announced twice.
+    flushSync(() => setErr(null))
     if (!childFirstName || !parentName) {
       setErr(t.families.bothNames)
       return
     }
     setBusy(true)
-    setErr(null)
     try {
       const body: Record<string, string> = { childFirstName, parentName }
       if (val('email')) body.email = val('email')
@@ -118,7 +120,7 @@ export function FamilyPicker({ families, groups, circles = [], selected, onChang
           <label className="field"><span><Icon name="user" />{t.families.parentName}</span><input className="input" name="parentName" maxLength={60} autoComplete="off" /></label>
           <label className="field"><span><Icon name="mail" />{t.families.email}</span><input className="input" name="email" type="email" autoComplete="off" /><Why k="friendEmail" /></label>
           <p className="muted small">{t.share.noEmailHint}</p>
-          {err && <div className="notice notice--err">{err}</div>}
+          {err && <div className="notice notice--err" role="alert">{err}</div>}
           <div className="cluster">
             <button type="button" className="btn btn--primary" disabled={busy} onClick={(e) => void create((e.currentTarget.closest('[role=group]') as HTMLElement))}>{t.families.addAndPick}</button>
             {families.length > 0 && <button type="button" className="btn" onClick={() => setAdding(false)}>{t.encounters.back}</button>}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -155,7 +156,8 @@ export function EncounterNew() {
   const mailableNow = circlePicked.size > 0 || (fams.data?.families ?? []).some((f) => picked.has(f.id) && f.email && !f.mail_stopped_at && !f.email_bounced_at)
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setErr(null)
+    // Flushed: this check can fail again at once, and an alert that never left the page is not announced twice.
+    flushSync(() => setErr(null))
     const f = new FormData(e.currentTarget)
     const startsAt = fromLocalInput(String(f.get('startsAt') ?? ''))
     if (!startsAt) return
@@ -234,7 +236,7 @@ export function EncounterNew() {
         <Windows />
       ) : (
         <form onSubmit={submit}>
-          {err && <div className="notice notice--err">{err}</div>}
+          {err && <div className="notice notice--err" role="alert">{err}</div>}
           <div className="card">
             {children.length > 1 && (
               <>

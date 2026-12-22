@@ -62,7 +62,7 @@ export function CoverPicture({ encounterId, cover, enabled, onChanged, mode }: {
           {shown && <button type="button" className="btn btn--small btn--danger btn--icon" aria-label={t.cover.remove} title={t.cover.remove} onClick={remove}><Icon name="x" /></button>}
         </div>
       )}
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
     </div>
   )
 }

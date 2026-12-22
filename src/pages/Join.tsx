@@ -47,7 +47,7 @@ export function Join() {
             <label className="field"><span><Icon name="user" />{t.auth.displayName}</span><input className="input" name="displayName" required maxLength={60} autoComplete="given-name" /></label>
             <label className="field"><span><Icon name="mail" />{t.auth.email}</span><input className="input" name="email" type="email" required autoComplete="email" /></label>
             <label className="field"><span><Icon name="lock" />{t.auth.password}</span><input className="input" name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
-            {err && <div className="notice notice--err">{err}</div>}
+            {err && <div className="notice notice--err" role="alert">{err}</div>}
             <button className="btn btn--primary btn--big" disabled={busy}>{busy ? t.auth.working : t.parent.joinSend}</button>
           </ValidForm>
         </>

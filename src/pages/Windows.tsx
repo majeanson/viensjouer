@@ -32,6 +32,7 @@ export function Windows() {
       void qc.invalidateQueries({ queryKey: K.calendar })
       nav('/rencontres')
     },
+    onMutate: () => setErr(null),
     onError: (e) => setErr(e.message),
   })
 
@@ -60,7 +61,7 @@ export function Windows() {
   return (
     <>
       <p className="muted small">{t.windows.hint}</p>
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
       <form className="card" onSubmit={submit}>
           <h3><Icon name="smile" />{t.encounters.whoInvites}</h3>
           <div className="seg" style={{ marginBottom: '0.75rem' }}>

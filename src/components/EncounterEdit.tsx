@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { ValidForm } from './ValidForm'
 import { useMutation } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -75,7 +76,8 @@ export function EncounterEdit({
 
   function submit(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault()
-    setErr(null)
+    // Flushed: this check can fail again at once, and an alert that never left the page is not announced twice.
+    flushSync(() => setErr(null))
     const endRaw = String((ev.currentTarget.elements.namedItem('endsAt') as HTMLInputElement | null)?.value ?? '')
     if (endRaw && read(ev.currentTarget).snap.ends_at === null) {
       setErr(t.form.endAfter)
@@ -126,7 +128,7 @@ export function EncounterEdit({
       </div>
 
       {canNotify && changes.length > 0 && <label className="check"><input type="checkbox" name="notify" defaultChecked /><span>{t.edit.notify}</span></label>}
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
       <div className="cluster">
         <button className="btn btn--primary" disabled={save.isPending || (changes.length === 0 && !guestsChanged)}>{t.edit.save}</button>
         <button type="button" className="btn" onClick={onClose}>{t.edit.cancel}</button>

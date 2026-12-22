@@ -34,6 +34,7 @@ export function WindowReply() {
       setErr(null)
       void qc.invalidateQueries({ queryKey: key })
     },
+    onMutate: () => setErr(null),
     onError: (e) => setErr(e.message),
   })
   if (q.isLoading) return <Loading page />
@@ -65,7 +66,7 @@ export function WindowReply() {
           {you.reply && !done && <p className="muted small">{t.reply.yourReply} : <strong>{you.reply === 'yes' ? t.windows.yes : t.windows.no}</strong></p>}
           <h3>{t.windows.question}</h3>
           <label className="field"><span><Icon name="note" />{t.reply.note}</span><input id="wnote" className="input" maxLength={500} defaultValue={you.replyNote ?? ''} placeholder={t.windows.notePlaceholderReply} /></label>
-          {err && <div className="notice notice--err">{err}</div>}
+          {err && <div className="notice notice--err" role="alert">{err}</div>}
           <div className="stack">
             <button className="btn btn--yes btn--big" disabled={post.isPending} onClick={answer('yes')}>{t.windows.yes}</button>
             <button className="btn" disabled={post.isPending} onClick={answer('no')}>{t.windows.no}</button>

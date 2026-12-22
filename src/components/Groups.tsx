@@ -32,6 +32,7 @@ export function Groups({ families }: { families: Family[] }) {
       setErr(null)
       void refresh()
     },
+    onMutate: () => setErr(null),
     onError: (e) => setErr(e.message),
   })
   const rm = useDeferredRemove()
@@ -58,7 +59,7 @@ export function Groups({ families }: { families: Family[] }) {
   return (
     <section>
       <p className="muted small">{t.groups.hint}</p>
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
       {q.data && groups.length === 0 && !editing && <EmptyState>{t.groups.empty}</EmptyState>}
       <div className="stack">
         {groups.map((g) => {

@@ -93,36 +93,41 @@ export function EncounterDetail() {
     void qc.invalidateQueries({ queryKey: K.calendar })
   }
   const fail = (e: Error) => setErr(e.message)
+  // Cleared when a new attempt starts, so the same failure twice is announced twice.
+  const clear = () => setErr(null)
 
-  const patch = useMutation({ mutationFn: (body: Record<string, unknown>) => api('encounters', { method: 'PATCH', body: { id, ...body } }), onSuccess: refresh, onError: fail })
-  const record = useMutation({ mutationFn: (b: { id: string; reply: 'yes' | 'maybe' | 'no' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onError: fail })
-  const reshuffle = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'PATCH', body: { id: invId, newCode: true } }), onSuccess: refresh, onError: fail })
-  const send = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'POST', body: { id: invId } }), onSuccess: refresh, onError: fail })
+  const patch = useMutation({ mutationFn: (body: Record<string, unknown>) => api('encounters', { method: 'PATCH', body: { id, ...body } }), onSuccess: refresh, onMutate: clear, onError: fail })
+  const record = useMutation({ mutationFn: (b: { id: string; reply: 'yes' | 'maybe' | 'no' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: fail })
+  const reshuffle = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'PATCH', body: { id: invId, newCode: true } }), onSuccess: refresh, onMutate: clear, onError: fail })
+  const send = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'POST', body: { id: invId } }), onSuccess: refresh, onMutate: clear, onError: fail })
   // One tap for the ones still silent: the same single send as « Renvoyer », one family after the other.
   const resendAll = useMutation({
     mutationFn: async (ids: string[]) => {
       for (const invId of ids) await api('invitations', { method: 'POST', body: { id: invId } })
     },
     onSuccess: refresh,
+    onMutate: clear,
     onError: fail,
   })
-  const setScope = useMutation({ mutationFn: (b: { id: string; scope: 'friend' | 'family' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onError: fail })
+  const setScope = useMutation({ mutationFn: (b: { id: string; scope: 'friend' | 'family' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: fail })
   const announce = useMutation({
     mutationFn: (reason: string) => api<{ notified: number; notifiedSkipped?: number }>('encounters', { method: 'PATCH', body: { id, announce: true, ...(reason ? { reason } : {}) } }),
     onSuccess: (r) => {
       setFlash((r.notified ? t.edit.savedNotified(r.notified) : t.edit.nothing) + (r.notifiedSkipped ? ` ${t.common.mailCapped}` : ''))
       setTimeout(() => setFlash(null), 6000)
     },
+    onMutate: clear,
     onError: fail,
   })
-  const message = useMutation({ mutationFn: (text: string) => api('messages', { method: 'POST', body: { encounterId: id, text } }), onSuccess: refresh, onError: fail })
-  const pin = useMutation({ mutationFn: (b: { id: string; pinned: boolean }) => api('messages', { method: 'PATCH', body: b }), onSuccess: refresh, onError: fail })
+  const message = useMutation({ mutationFn: (text: string) => api('messages', { method: 'POST', body: { encounterId: id, text } }), onSuccess: refresh, onMutate: clear, onError: fail })
+  const pin = useMutation({ mutationFn: (b: { id: string; pinned: boolean }) => api('messages', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: fail })
   const relaisSave = useMutation({
     mutationFn: (body: Record<string, unknown>) => api('relais', { method: 'POST', body }),
     onSuccess: () => {
       setRelaisFor(null)
       refresh()
     },
+    onMutate: clear,
     onError: fail,
   })
   // Choosing a time moves the rencontre to it (an ordinary edit, so the families see what changed) and clears the offer.
@@ -133,10 +138,11 @@ export function EncounterDetail() {
       await api('slots', { method: 'DELETE', body: { encounter: id } })
     },
     onSuccess: refresh,
+    onMutate: clear,
     onError: fail,
   })
-  const dropSlot = useMutation({ mutationFn: (slot: string) => api('slots', { method: 'DELETE', body: { id: slot } }), onSuccess: refresh, onError: fail })
-  const addBring = useMutation({ mutationFn: (label: string) => api('bring', { method: 'POST', body: { encounter: id, label } }), onSuccess: refresh, onError: fail })
+  const dropSlot = useMutation({ mutationFn: (slot: string) => api('slots', { method: 'DELETE', body: { id: slot } }), onSuccess: refresh, onMutate: clear, onError: fail })
+  const addBring = useMutation({ mutationFn: (label: string) => api('bring', { method: 'POST', body: { encounter: id, label } }), onSuccess: refresh, onMutate: clear, onError: fail })
   const thank = useMutation({
     mutationFn: (text: string) => api<{ sent: number; skipped?: number }>('thanks', { method: 'POST', body: { encounter: id, text } }),
     onSuccess: (r) => {
@@ -144,9 +150,10 @@ export function EncounterDetail() {
       refresh()
       setTimeout(() => setFlash(null), 6000)
     },
+    onMutate: clear,
     onError: fail,
   })
-  const relaisDel = useMutation({ mutationFn: (invitationId: string) => api('relais', { method: 'DELETE', body: { invitationId } }), onSuccess: refresh, onError: fail })
+  const relaisDel = useMutation({ mutationFn: (invitationId: string) => api('relais', { method: 'DELETE', body: { invitationId } }), onSuccess: refresh, onMutate: clear, onError: fail })
 
   // Cancelling happens now and can be taken back; deleting waits a few seconds behind the undo bar.
   function cancel(series: boolean, prev: Encounter['status']) {
@@ -269,7 +276,7 @@ export function EncounterDetail() {
       )}
       {justSent?.autoSend && unsentMail.length > 0 && !editing && <AutoSend ids={unsentMail.map((i) => i.id)} send={async (ids) => { await resendAll.mutateAsync(ids); setFlash(t.encounters.sentNow(ids.length)); setTimeout(() => setFlash(null), 6000) }} />}
       {flash && <div className="notice">{flash}</div>}
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
       {editing ? (
         <EncounterEdit
           e={e}

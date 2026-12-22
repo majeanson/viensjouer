@@ -82,7 +82,7 @@ export function AvatarPicker({
             )}
             <Why k="avatar" />
           </div>
-          {err && <div className="notice notice--err">{err}</div>}
+          {err && <div className="notice notice--err" role="alert">{err}</div>}
         </div>
       )}
     </div>

@@ -49,7 +49,7 @@ export function PhotoGrid({
           </figure>
         ))}
       </div>
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
       {enabled && (
         <>
           <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => void pick(e.target.files)} />

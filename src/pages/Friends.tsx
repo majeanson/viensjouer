@@ -94,6 +94,7 @@ export function Friends() {
       setErr(null)
       void invalidate()
     },
+    onMutate: () => setErr(null),
     onError: (e) => setErr(e.message),
   })
 
@@ -141,7 +142,7 @@ export function Friends() {
         <button type="button" className="btn btn--small btn--icon" aria-label={`${t.friends.groupsFold}${groups.length > 0 ? ` (${groups.length})` : ''}`} title={t.friends.groupsFold} onClick={() => setGroupsOpen(true)}><Icon name="tag" /></button>
       </div>
       {q.data && fams.length === 0 && <p className="muted small">{t.friends.hint}</p>}
-      {err && <div className="notice notice--err">{err}</div>}
+      {err && <div className="notice notice--err" role="alert">{err}</div>}
 
       {(editing || importing) && (
         <Sheet title={cur ? cur.child_first_name : t.families.add} onBack={async () => { await auto.flush(); setEditing(null); setImporting(false) }} formId={editing && !cur ? 'friend-form' : undefined} saving={save.isPending} saveLabel={t.families.save} autosave={cur ? auto.state : undefined}>

@@ -22,6 +22,7 @@ export function HomeCardForm({ bare = false }: { bare?: boolean }) {
       setErr(null)
       void qc.invalidateQueries({ queryKey: K.homeCard })
     },
+    onMutate: () => setErr(null),
     onError: (e) => setErr(e.message),
   })
   if (q.isLoading) return null
@@ -57,7 +58,7 @@ export function HomeCardForm({ bare = false }: { bare?: boolean }) {
           </select>
         </label>
         <label className="field"><span><Icon name="note" />{t.kinds.home.note}</span><textarea className="input" name="note" maxLength={400} defaultValue={c?.note} placeholder={t.kinds.home.notePlaceholder} /></label>
-        {err && <div className="notice notice--err">{err}</div>}
+        {err && <div className="notice notice--err" role="alert">{err}</div>}
         {saved && <div className="notice">{t.kinds.home.saved}</div>}
         <button className="btn btn--primary" disabled={save.isPending}>{t.families.save}</button>
       </form>

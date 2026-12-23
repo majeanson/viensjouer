@@ -65,6 +65,7 @@ export function MessageBoard({
   messages,
   canPost,
   posting,
+  err,
   onPost,
   onDelete,
   onPin,
@@ -75,7 +76,8 @@ export function MessageBoard({
   messages: BoardMessage[]
   canPost: boolean
   posting: boolean
-  onPost: (text: string) => void
+  err?: string | null // the invitation shows a refusal here; the host page has its own line for every action
+  onPost: (text: string) => Promise<unknown> // settles with the server's answer
   onDelete?: (m: BoardMessage) => void
   onPin?: (m: BoardMessage, pinned: boolean) => void
   isHost: boolean
@@ -113,8 +115,11 @@ export function MessageBoard({
       focusIfFinePointer(area.current)
       return
     }
-    onPost(v)
-    setText('')
+    // Emptied only once the server has it, and only if nothing else was typed since. On a refusal the text stays and the page says why.
+    onPost(v).then(
+      () => setText((now) => (now.trim() === v ? '' : now)),
+      () => {},
+    )
     requestAnimationFrame(() => focusIfFinePointer(area.current))
   }
 
@@ -193,6 +198,7 @@ export function MessageBoard({
       ) : (
         messages.length > 0 && <p className="muted small" style={{ margin: '0.75rem 0 0' }}>{t.board.closed}</p>
       )}
+      {err && <div className="notice notice--err" role="alert" style={{ marginTop: '0.75rem' }}>{err}</div>}
       </div>
     </details>
   )

@@ -158,6 +158,30 @@ test('the host\'s board: write, pin at the top, remove with an undo, links are l
   await expect(board.locator('summary')).toContainText('Les messages (3)')
 })
 
+test('the host\'s board keeps the text when the message is refused, and empties once it is sent', async ({ page }) => {
+  let refuse = true
+  const crashes: string[] = []
+  page.on('pageerror', (e) => crashes.push(e.message)) // an unhandled rejection lands here
+  await host(page, {
+    'GET encounters': (_c, url) => (url.searchParams.get('id') ? { json: detail([]) } : undefined),
+    'POST messages': () => (refuse ? { status: 429, json: { error: 'Un instant, puis réessaie.' } } : { status: 201, json: { id: 'm9' } }),
+  })
+  await page.goto('/rencontres/e1')
+  await page.locator('summary', { hasText: /^Plus : / }).click()
+  const board = page.getByLabel('Les messages', { exact: true })
+  await board.locator('summary').click()
+  const text = board.getByLabel('Écrire un message…')
+  await text.fill('À samedi !')
+  await board.getByRole('button', { name: 'Publier' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Un instant, puis réessaie.')
+  await expect(text).toHaveValue('À samedi !')
+  refuse = false
+  await board.getByRole('button', { name: 'Publier' }).click()
+  await expect(text).toHaveValue('')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(crashes).toEqual([])
+})
+
 // ---- the invited side
 const card = (over: Record<string, unknown> = {}) => ({
   alive: true,

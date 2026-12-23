@@ -27,6 +27,9 @@ import { Face } from '../components/Face'
 import { MessageBoard } from '../components/MessageBoard'
 import { OfflineNotice } from '../components/OfflineNotice'
 
+// Where on the page an action failed: the alert shows there, and only there.
+type Area = 'answer' | 'extras' | 'sibling' | 'slots' | 'bring' | 'board' | 'claim'
+
 // THE install-free page. A parent opens it from a text, sees the plan, answers in one
 // tap, leaves their details once. No account, no app, no cookie.
 // Keyed by the code: moving between the weeks of a series must not carry one week's
@@ -46,7 +49,7 @@ function ReplyInner() {
   const [justAnswered, setJustAnswered] = useState(false)
   const [editing, setEditing] = useState(false)
   const [done, setDone] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
+  const [err, setErr] = useState<{ area: Area; message: string } | null>(null)
   const [claiming, setClaiming] = useState(false)
   const questionRef = useRef<HTMLDivElement>(null)
   const [offscreen, setOffscreen] = useState(false)
@@ -91,42 +94,53 @@ function ReplyInner() {
     return () => window.removeEventListener('online', flush)
   }, [token, qc])
 
+  // Cleared when a new attempt starts, so the same failure twice is announced twice.
+  const clear = () => setErr(null)
+  // The server's own sentence, or ours when it never answered (the browser's « Failed to fetch » is not for a parent).
+  const fail = (area: Area) => (e: Error) => setErr({ area, message: e instanceof ApiError ? e.message : t.common.error })
+  const failed = (area: Area) => err?.area === area && <div className="notice notice--err" role="alert" style={{ marginTop: '0.75rem' }}>{err.message}</div>
+
   const claim = useMutation({
     mutationFn: (body: Record<string, unknown>) => api(`r/${token}/claim`, { method: 'POST', body }),
     onSuccess: async () => {
       await refresh()
       nav('/amis', { replace: true })
     },
-    onError: (e) => setErr(e.message),
+    onMutate: clear,
+    onError: fail('claim'),
   })
 
   const slotPost = useMutation({
     mutationFn: (b: { slot: string; on: boolean }) => api(`r/${token}/slots`, { method: 'POST', body: b }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: K.reply(token) }),
-    onError: (e) => setErr(e.message),
+    onMutate: clear,
+    onError: fail('slots'),
   })
   const bringPost = useMutation({
     mutationFn: (body: Record<string, unknown>) => api(`r/${token}/bring`, { method: 'POST', body }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: K.reply(token) })
-      setErr(null)
-    },
-    onError: (e) => setErr(e.message),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: K.reply(token) }),
+    onMutate: clear,
+    onError: fail('bring'),
   })
+  // The answer and the extras: each call says where its failure shows (an answer kept offline is not a failure).
   const post = useMutation({
     mutationFn: (body: Record<string, unknown>) => api(`r/${token}`, { method: 'POST', body }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: K.reply(token) })
-      setErr(null)
-    },
-    onError: (e) => setErr(e.message),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: K.reply(token) }),
+    onMutate: clear,
+  })
+  const boardPost = useMutation({
+    mutationFn: (body: { message: string } | { deleteMessage: string }) => api(`r/${token}`, { method: 'POST', body }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: K.reply(token) }),
+    onMutate: clear,
+    onError: fail('board'),
   })
 
   // The same answer for another child of this parent: it goes to that child's own link, like any answer.
   const alsoFor = useMutation({
     mutationFn: (s: { token: string; reply: ReplyKind }) => api(`r/${s.token}`, { method: 'POST', body: { reply: s.reply } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: K.reply(token) }),
-    onError: (e) => setErr(e.message),
+    onMutate: clear,
+    onError: fail('sibling'),
   })
 
   if (q.isLoading) return <Loading page />
@@ -158,7 +172,7 @@ function ReplyInner() {
       {
         onSuccess: () => { clearPending(token); setQueued(null); setEditing(false); setDone(false); setJustAnswered(true) },
         // No network (not a refusal from the server): keep the answer on this device, it is sent when the network returns.
-        onError: (e) => { if (!(e instanceof ApiError) && writePending(token, r)) { setQueued(r); setErr(null) } },
+        onError: (e) => { if (!(e instanceof ApiError) && writePending(token, r)) setQueued(r); else fail('answer')(e) },
       },
     )
   }
@@ -175,7 +189,7 @@ function ReplyInner() {
       if (e.kind === 'birthday') body.adults = Number(f.get('adults') ?? 1)
       if (you.scope === 'family') body.kids = Number(f.get('kids') ?? 1)
     }
-    post.mutate(body, { onSuccess: () => { setDone(true); setJustAnswered(false) } })
+    post.mutate(body, { onSuccess: () => { setDone(true); setJustAnswered(false) }, onError: fail('extras') })
   }
 
   // While the question is still ahead (or behind) the viewport, a slim bar keeps the three answers one tap away.
@@ -184,13 +198,13 @@ function ReplyInner() {
   // One account form, shown under the answer once there is one (a parent who has just said yes is the one who
   // wants to see the friend again), else in the footer. Never before the question: it must not compete with it.
   const claimForm = (
-    <ValidForm className="card" style={{ textAlign: 'left' }} onSubmit={(ev) => { ev.preventDefault(); setErr(null); claim.mutate(Object.fromEntries(new FormData(ev.currentTarget).entries())) }}>
+    <ValidForm className="card" style={{ textAlign: 'left' }} onSubmit={(ev) => { ev.preventDefault(); claim.mutate(Object.fromEntries(new FormData(ev.currentTarget).entries())) }}>
       <h2><Icon name="user" />{t.reply.claimTitle}</h2>
       <p className="muted small">{t.reply.claimHint}</p>
       <label className="field"><span><Icon name="user" />{t.reply.parentName}</span><input className="input" name="displayName" required maxLength={60} defaultValue={you.parent_name} autoComplete="given-name" /></label>
       <label className="field"><span><Icon name="mail" />{t.reply.email}</span><input className="input" name="email" type="email" required defaultValue={you.email ?? ''} autoComplete="email" /></label>
       <label className="field"><span><Icon name="lock" />{t.reply.claimPassword}</span><input className="input" name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
-      {err && <div className="notice notice--err" role="alert">{err}</div>}
+      {failed('claim')}
       <button className="btn btn--primary btn--big" disabled={claim.isPending}>{t.reply.claimSend}</button>
     </ValidForm>
   )
@@ -279,6 +293,7 @@ function ReplyInner() {
           ) : (
             <button key={s.token} className="btn btn--small" style={{ marginTop: '0.5rem' }} disabled={alsoFor.isPending} onClick={() => alsoFor.mutate({ token: s.token, reply: you.reply! })}>{t.reply.siblingAnswer(s.child, t.encounters.reply[you.reply!])}</button>
           ))}
+          {failed('sibling')}
           {calendarAfterYes && (
             <div style={{ marginTop: '0.75rem' }}>
               <a className="btn btn--primary" href={`/api/r/${token}/ics`} download="rencontre.ics"><Icon name="calendar" />{t.reply.calendar}</a>
@@ -311,7 +326,7 @@ function ReplyInner() {
                   ...(you.reply === 'yes' && (you.scope === 'family' || e.kind === 'birthday') ? ([[t.scope.kidsLabel, 'headcount']] as [string, 'headcount'][]) : []),
                 ]}
               />
-              {err && <div className="notice notice--err" role="alert">{err}</div>}
+              {failed('extras')}
               <button className="btn btn--primary" disabled={post.isPending} style={{ marginTop: '0.75rem' }}>{t.reply.saveExtras}</button>
             </ValidForm>
           </details>
@@ -327,7 +342,7 @@ function ReplyInner() {
             </div>
           </div>
           {queued && <div className="notice" role="status" style={{ marginTop: '0.75rem' }}>{t.reply.queued}</div>}
-          {err && <div className="notice notice--err" role="alert" style={{ marginTop: '0.75rem' }}>{err}</div>}
+          {failed('answer')}
         </section>
       )}
       {alive && slots.length > 1 && (
@@ -341,6 +356,7 @@ function ReplyInner() {
               </button>
             ))}
           </div>
+          {failed('slots')}
         </section>
       )}
 
@@ -392,8 +408,9 @@ function ReplyInner() {
                   ev.preventDefault()
                   const f = ev.currentTarget
                   const add = String(new FormData(f).get('add') ?? '').trim()
-                  if (add) bringPost.mutate({ add })
-                  f.reset()
+                  if (!add) return f.reset()
+                  // Emptied only once the server has it, and only if nothing else was typed since.
+                  bringPost.mutate({ add }, { onSuccess: () => { if (String(new FormData(f).get('add') ?? '').trim() === add) f.reset() } })
                 }}
               >
                 <input className="input" name="add" maxLength={60} placeholder={t.bring.addMine} aria-label={t.bring.addMine} style={{ flex: '1 1 10rem' }} />
@@ -402,6 +419,7 @@ function ReplyInner() {
             ) : (
               <p className="muted small" style={{ margin: '0.5rem 0 0' }}>{t.bring.answerFirst}</p>
             )}
+            {failed('bring')}
           </section>
         )}
   
@@ -463,12 +481,13 @@ function ReplyInner() {
         <MessageBoard
           messages={messages}
           canPost={alive}
-          posting={post.isPending}
+          posting={boardPost.isPending}
+          err={err?.area === 'board' ? err.message : null}
           isHost={false}
           seenKey={token}
           full
-          onPost={(text) => post.mutate({ message: text })}
-          onDelete={(m) => post.mutate({ deleteMessage: m.id })}
+          onPost={(text) => boardPost.mutateAsync({ message: text })}
+          onDelete={(m) => boardPost.mutate({ deleteMessage: m.id })}
         />
           </div>
       </details>

@@ -535,6 +535,110 @@ test('the reply page still fits a 375px screen with the text at 200%, once answe
   expect(over).toEqual([])
 });
 
+// ---- a refusal after the answer: said once, beside the action that failed, and nothing typed is lost ------------------------
+async function answeredYes(page: Page, over: Record<string, unknown> = {}) {
+  await stub(page, card({ you: { ...card().you, reply: 'yes' }, homeCard: null, ...over }))
+  const server = { refuse: true, posts: [] as unknown[] }
+  await page.route('**/api/r/**', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    server.posts.push(r.request().postDataJSON())
+    return server.refuse ? r.fulfill({ status: 429, json: { error: 'Un instant, puis réessaie.' } }) : r.fulfill({ json: { ok: true } })
+  })
+  await page.goto(`/${CODE}`)
+  await expect(page.getByRole('heading', { name: 'Noé invite Léa' })).toBeVisible()
+  return server
+}
+// One red notice on the whole page (the closed folds included), and it is the visible one in this box.
+async function onlyAlertIn(page: Page, box: import('@playwright/test').Locator, words = 'Un instant, puis réessaie.') {
+  await expect(box.getByRole('alert')).toBeVisible()
+  await expect(box.getByRole('alert')).toHaveText(words)
+  await expect(page.locator('.notice--err')).toHaveCount(1)
+}
+
+test('a refused board message says so in the board and keeps the text; a retry that works clears both', async ({ page }) => {
+  const server = await answeredYes(page)
+  const board = page.getByLabel('Les messages', { exact: true })
+  await board.locator('summary').click()
+  const text = board.getByLabel('Écrire un message…')
+  await text.fill('On apporte des fruits')
+  await board.getByRole('button', { name: 'Publier' }).click()
+  await onlyAlertIn(page, board)
+  await expect(text).toHaveValue('On apporte des fruits')
+  server.refuse = false
+  await board.getByRole('button', { name: 'Publier' }).click()
+  await expect(text).toHaveValue('')
+  await expect(page.locator('.notice--err')).toHaveCount(0)
+  expect(server.posts).toEqual([{ message: 'On apporte des fruits' }, { message: 'On apporte des fruits' }])
+})
+
+test('what is typed while a board message is on its way stays', async ({ page }) => {
+  await answeredYes(page)
+  let release = () => {}
+  const held = new Promise<void>((ok) => { release = ok })
+  await page.route('**/api/r/**', async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    await held
+    return r.fulfill({ json: { ok: true } })
+  })
+  const board = page.getByLabel('Les messages', { exact: true })
+  await board.locator('summary').click()
+  const text = board.getByLabel('Écrire un message…')
+  await text.fill('Bonjour')
+  await board.getByRole('button', { name: 'Publier' }).click()
+  await expect(board.getByRole('button', { name: 'Publier' })).toBeDisabled()
+  await text.fill('Bonjour, une question')
+  release()
+  await expect(board.getByRole('button', { name: 'Publier' })).toBeEnabled()
+  await expect(text).toHaveValue('Bonjour, une question')
+})
+
+test('a refused time choice, then a refused bring item: each says so in its own section, and the typed item stays', async ({ page }) => {
+  const at = soon + 86_400
+  const server = await answeredYes(page, {
+    slots: [{ id: 's1', startsAt: at, mine: false }, { id: 's2', startsAt: at + 86_400, mine: false }],
+    bring: [{ id: 'b1', label: 'la collation', by: null, mine: false }],
+  })
+  const times = page.getByRole('region', { name: 'Quels moments te conviennent ?' })
+  await times.getByRole('button').first().click()
+  await onlyAlertIn(page, times)
+  const bring = page.getByRole('region', { name: 'À apporter' })
+  await bring.getByRole('button', { name: 'Je l’apporte' }).click()
+  await onlyAlertIn(page, bring) // the other section's alert is gone
+  const item = bring.getByLabel('J’apporte…')
+  await item.fill('des fruits')
+  await bring.getByRole('button', { name: 'Ajouter' }).click()
+  await expect.poll(() => server.posts.length).toBe(3)
+  await onlyAlertIn(page, bring)
+  await expect(item).toHaveValue('des fruits')
+  server.refuse = false
+  await bring.getByRole('button', { name: 'Ajouter' }).click()
+  await expect(item).toHaveValue('')
+  await expect(page.locator('.notice--err')).toHaveCount(0)
+})
+
+test('a refused answer for a sibling, and a refused extras form, each say so once in place', async ({ page }) => {
+  await answeredYes(page, { siblings: [{ token: 'sib23456', child: 'Max', reply: null }] })
+  const mine = page.locator('main .card', { hasText: 'Ajouter mes coordonnées' }).first()
+  await page.getByRole('button', { name: 'Même réponse pour Max : Oui' }).click()
+  await onlyAlertIn(page, mine)
+  await mine.getByText('Ajouter mes coordonnées (facultatif)').click()
+  const form = mine.locator('form')
+  await expect(form.getByRole('alert')).toHaveCount(0)
+  await form.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+  await onlyAlertIn(page, form)
+})
+
+test('a message sent with no network gets our own sentence, not the browser’s', async ({ page }) => {
+  await answeredYes(page)
+  await page.route('**/api/r/**', (r) => (r.request().method() === 'POST' ? r.abort('internetdisconnected') : r.fallback()))
+  const board = page.getByLabel('Les messages', { exact: true })
+  await board.locator('summary').click()
+  await board.getByLabel('Écrire un message…').fill('Bonjour')
+  await board.getByRole('button', { name: 'Publier' }).click()
+  await expect(board.getByRole('alert')).toContainText('Ça n’a pas marché')
+  await expect(board.getByLabel('Écrire un message…')).toHaveValue('Bonjour')
+})
+
 // ---- « Ajouter à mes amis »: someone who already has an account opens an invitation while signed in --------------------------
 const SIGNED_IN = { signedIn: true, email: 'marc_jeanson@example.org', displayName: 'Marc_', household: { id: 'h2', name: 'Marc_', tz: 'America/Toronto' }, mail: false, demo: false }
 async function signedInOnInvitation(page: Page, info: Record<string, unknown> | null) {

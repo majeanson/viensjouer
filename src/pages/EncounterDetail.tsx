@@ -524,7 +524,7 @@ export function EncounterDetail() {
                 posting={message.isPending}
                 isHost
                 seenKey={`h-${id}`}
-                onPost={(text) => message.mutate(text)}
+                onPost={(text) => message.mutateAsync(text)}
                 onPin={(m, pinned) => pin.mutate({ id: m.id, pinned })}
                 onDelete={(m) => msgRm.remove(m.id, t.undo.removed, async () => { await api('messages', { method: 'DELETE', body: { id: m.id } }); refresh() })}
               />

@@ -6,6 +6,7 @@ import { useT } from '../i18n'
 import { Why } from './Why'
 import type { HomeCard as HomeCardData } from '../lib/types'
 import { Icon } from './Icon'
+import { QueryError } from './QueryError'
 
 // « Chez nous » — what the other parent is too polite to ask, written once and shown on
 // every invitation to a home rencontre.
@@ -25,8 +26,10 @@ export function HomeCardForm({ bare = false }: { bare?: boolean }) {
     onMutate: () => setErr(null),
     onError: (e) => setErr(e.message),
   })
-  if (q.isLoading) return null
-  const c = q.data?.card
+  const title = !bare && <h2><Icon name="home" />{t.kinds.home.title}</h2>
+  // Saving replaces the whole card, so an unread one must never look blank: no form until the read has answered (`card: null` is an answer).
+  if (!q.data) return q.isError ? <section style={{ marginTop: bare ? 0 : '1.5rem' }}>{title}<QueryError error={q.error} onRetry={() => void q.refetch()} /></section> : null
+  const c = q.data.card
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
@@ -41,7 +44,7 @@ export function HomeCardForm({ bare = false }: { bare?: boolean }) {
   }
   return (
     <section style={{ marginTop: bare ? 0 : '1.5rem' }}>
-      {!bare && <h2><Icon name="home" />{t.kinds.home.title}</h2>}
+      {title}
       <p className="muted small">{t.kinds.home.hint}</p>
       <Why k="homeCard" />
       <form className="card" onSubmit={submit} onChange={() => setSaved(false)} key={JSON.stringify(c ?? null)}>

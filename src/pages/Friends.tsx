@@ -24,6 +24,7 @@ import type { Family, Group } from '../lib/types'
 import { Icon, type IconName } from '../components/Icon'
 import { EmptyState } from '../components/EmptyState'
 import { PageHead } from '../components/PageHead'
+import { QueryError } from '../components/QueryError'
 
 interface Linked {
   linkId: string
@@ -120,7 +121,8 @@ export function Friends() {
   const linked = (circle.data?.children ?? []).flatMap((c) => c.linked).filter((l) => !cutRm.hidden.has(l.linkId))
   const byHh = new Map(linked.map((l) => [l.otherHousehold, l]))
   const known = new Set(fams.map((f) => f.linked_household_id).filter(Boolean))
-  const others = linked.filter((l) => !known.has(l.otherHousehold))
+  // With my own list unread, every linked family would look like one that is missing from it.
+  const others = q.data ? linked.filter((l) => !known.has(l.otherHousehold)) : []
   const tagsOf = (id: string) => groups.filter((g) => g.families.includes(id))
   const cur = editing && editing !== 'new' ? editing : null
 
@@ -141,6 +143,7 @@ export function Friends() {
         <h2 style={{ margin: 0 }}><Icon name="users" />{t.friends.mine}</h2>
         <button type="button" className="btn btn--small btn--icon" aria-label={`${t.friends.groupsFold}${groups.length > 0 ? ` (${groups.length})` : ''}`} title={t.friends.groupsFold} onClick={() => setGroupsOpen(true)}><Icon name="tag" /></button>
       </div>
+      {q.isError && !q.data && <QueryError error={q.error} onRetry={() => void q.refetch()} />}
       {q.data && fams.length === 0 && <p className="muted small">{t.friends.hint}</p>}
       {err && <div className="notice notice--err" role="alert">{err}</div>}
 

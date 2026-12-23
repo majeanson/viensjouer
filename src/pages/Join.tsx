@@ -2,11 +2,12 @@ import { useState, type FormEvent } from 'react'
 import { ValidForm } from '../components/ValidForm'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, isStatus } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useT } from '../i18n'
 import { Header } from '../components/Header'
 import { Icon } from '../components/Icon'
+import { QueryError } from '../components/QueryError'
 
 // /rejoindre?t=<token> — the other parent redeems their invitation: own name, email and
 // password, added to the inviting household, signed in on the spot.
@@ -37,8 +38,11 @@ export function Join() {
     <div className="shell">
       <Header />
       <main id="main" tabIndex={-1}>
-      {!token || q.isError ? (
+      {/* Only a 404 means the link is dead. Any other failure offers a retry, or keeps the form if it is already open. */}
+      {!token ? (
         <div className="notice notice--err">{t.parent.dead}</div>
+      ) : q.isError && (!q.data || isStatus(q.error, 404)) ? (
+        <QueryError error={q.error} dead={t.parent.dead} onRetry={() => void q.refetch()} />
       ) : q.data ? (
         <>
           <h1>{t.parent.joinTitle(q.data.household)}</h1>

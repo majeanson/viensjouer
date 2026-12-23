@@ -151,3 +151,74 @@ test('« Je suis libre » with children and families failing: one error, and the
   await expect(page.locator('input[name=note]')).toHaveValue('Au parc')
   await expect(page.getByRole('button', { name: 'Envoyer la fenêtre' })).toBeEnabled()
 })
+
+test('/amis with families failing: an error, no false « nobody yet », and the retry brings the list back', async ({ page }) => {
+  const down = new Set(['families'])
+  const linked = [{ linkId: 'l1', otherHousehold: 'h2', childName: 'Zoé', parentName: 'Anne', lastAt: null, nextAt: null }]
+  const reads = await stub(page, down, { circle: { children: [{ child: { id: 'c1' }, linked }] } })
+  await page.goto('/amis')
+  await expect(retry(page)).toBeVisible()
+  await expect(alert(page)).toHaveCount(1)
+  await expect(page.getByText('Noé').first()).toBeVisible() // the children did load
+  await expect(page.getByText('Aucune famille encore.')).toHaveCount(0)
+  await expect(page.getByText('Aussi sur Viens jouer')).toHaveCount(0) // unknown until my own list is read
+  down.clear()
+  reads.length = 0
+  await retry(page).click()
+  await expect(page.locator('details.friend', { hasText: 'Léa' })).toBeVisible()
+  await expect(page.getByText('Aussi sur Viens jouer')).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+  // Only what failed is asked again (the rows that then appear make reads of their own).
+  expect(reads.filter((p) => ['families', 'children', 'groups', 'circle'].includes(p))).toEqual(['families'])
+})
+
+const homeForm = (page: Page) => page.locator('form', { has: page.locator('input[name=nutFree]') })
+
+test('« Chez nous » unread shows no form to save over the stored card, and the retry shows the saved values', async ({ page }) => {
+  const down = new Set(['home-card'])
+  await stub(page, down, { 'home-card': { card: { dog: true, pool: false, screens: 'little', nutFree: true, note: 'Le chien est doux' } } })
+  await page.goto('/compte?tab=home')
+  await expect(retry(page)).toBeVisible()
+  await expect(homeForm(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enregistrer' })).toHaveCount(0)
+  down.clear()
+  await retry(page).click()
+  await expect(page.locator('input[name=dog]')).toBeChecked()
+  await expect(page.locator('input[name=nutFree]')).toBeChecked()
+  await expect(page.locator('input[name=pool]')).not.toBeChecked()
+  await expect(page.locator('select[name=screens]')).toHaveValue('little')
+  await expect(page.locator('textarea[name=note]')).toHaveValue('Le chien est doux')
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('« Chez nous » never filled in (card: null) shows the blank form', async ({ page }) => {
+  await stub(page, new Set())
+  await page.goto('/compte?tab=home')
+  await expect(homeForm(page).getByRole('button', { name: 'Enregistrer' })).toBeEnabled()
+  await expect(page.locator('input[name=dog]')).not.toBeChecked()
+  await expect(page.locator('textarea[name=note]')).toHaveValue('')
+  await expect(alert(page)).toHaveCount(0)
+})
+
+const DEAD_LINK = 'Ce lien ne fonctionne plus, demande-en un nouveau.'
+
+test('/rejoindre with the read failing never calls the invitation dead, and the retry opens the form', async ({ page }) => {
+  const down = new Set(['join'])
+  await stub(page, down, { join: { household: 'Les Jeanson', inviter: 'Marc' } })
+  await page.goto('/rejoindre?t=abc123')
+  await expect(retry(page)).toBeVisible()
+  await expect(page.getByText(DEAD_LINK)).toHaveCount(0)
+  down.clear()
+  await retry(page).click()
+  await expect(page.getByRole('heading', { name: 'Rejoindre Les Jeanson' })).toBeVisible()
+  await expect(page.locator('input[name=password]')).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('/rejoindre answered 404 says the link is dead, with no retry', async ({ page }) => {
+  await stub(page, new Set())
+  await page.route('**/api/join?*', (r) => r.fulfill({ status: 404, json: { error: 'x' } }))
+  await page.goto('/rejoindre?t=spent')
+  await expect(page.getByText(DEAD_LINK)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Réessayer' })).toHaveCount(0)
+})

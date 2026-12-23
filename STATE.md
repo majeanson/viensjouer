@@ -30,6 +30,8 @@
 
 **A failed read on the main screens (2026-12-22):** `/rencontres` (phone and two-pane), `/rencontres/nouvelle` and its « Je suis libre » tab show one `QueryError` with « Réessayer » when a needed read failed with no data, instead of an endless skeleton, a dead button or a false « Pas encore de famille ». The retry asks only for what failed; loaded rencontres and typed text stay; a failed refresh over older data and the optional reads stay silent. Guard: `e2e/failed-reads.spec.ts`.
 
+**The same for Proches, « Chez nous » and the other parent's link (2026-12-23):** `/amis`, `HomeCardForm` (a failed read showed a blank form whose save erased the stored card) and `/rejoindre` (only a 404 or a missing token is a dead link) show `QueryError` with « Réessayer ». Same guard spec.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

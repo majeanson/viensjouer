@@ -164,7 +164,7 @@ test('the bot check appears on signup and on forgot-password only when a site ke
   await host(page, { 'GET health': () => ({ json: { ok: true, mail: true, photos: false, invite: false, turnstile: '0xSITEKEY' } }) }, false)
   await page.goto('/')
   await expect(page.getByTestId('turnstile')).toHaveCount(0) // login tab: no widget
-  await page.getByRole('tab', { name: 'Première fois ici' }).click()
+  await page.getByRole('tab', { name: 'Créer un compte' }).click()
   await expect(page.getByTestId('turnstile')).toHaveCount(1)
   await page.goto('/oubli')
   await expect(page.getByTestId('turnstile')).toHaveCount(1)
@@ -174,6 +174,36 @@ test('the bot check appears on signup and on forgot-password only when a site ke
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByTestId('turnstile')).toHaveCount(0)
 })
+
+for (const w of [
+  { locale: 'fr-CA', login: 'J’ai déjà un compte', signup: 'Créer un compte', firstName: 'Ton prénom', send: 'Créer mon compte' },
+  { locale: 'en-CA', login: 'I already have an account', signup: 'Create an account', firstName: 'Your first name', send: 'Create my account' },
+]) {
+  test.describe(`the front door in ${w.locale}`, () => {
+    test.use({ locale: w.locale, viewport: { width: 320, height: 700 } })
+    test('the tab that creates an account says so, opens the signup form, and both tabs fit at 320px @webkit', async ({ page }) => {
+      await host(page, {}, false)
+      await page.goto('/')
+      const login = page.getByRole('tab', { name: w.login, exact: true })
+      const signup = page.getByRole('tab', { name: w.signup, exact: true })
+      await expect(login).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByLabel(w.firstName, { exact: true })).toHaveCount(0)
+      await signup.click()
+      await expect(page.getByLabel(w.firstName, { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: w.send, exact: true })).toBeVisible()
+      for (const tab of [login, signup]) {
+        const r = await tab.evaluate((el) => {
+          const b = el.getBoundingClientRect()
+          const row = el.parentElement!.getBoundingClientRect()
+          return { inRow: b.left >= row.left - 0.5 && b.right <= row.right + 0.5, spill: el.scrollWidth - el.clientWidth }
+        })
+        expect(r.inRow).toBe(true)
+        expect(r.spill).toBeLessThanOrEqual(0)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    })
+  })
+}
 
 test('the links go out by email by themselves, a few seconds later, with a way to undo; nothing is promised when nobody can be emailed', async ({ page }) => {
   const MAIL = { signedIn: true, email: 'm@example.com', displayName: 'Marc', household: { id: 'h', name: 'Les Jeanson', tz: 'America/Toronto' }, mail: true, demo: false }

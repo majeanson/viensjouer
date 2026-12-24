@@ -24,7 +24,7 @@ export const EN: Core = {
     login: 'Sign in',
     signup: 'Create my account',
     haveAccount: 'I already have an account',
-    noAccount: 'First time here',
+    noAccount: 'Create an account',
     cardTitle: 'Got a card?',
     cardLabel: 'The two words',
     cardHint: 'The two little words written on your card, one per box.',

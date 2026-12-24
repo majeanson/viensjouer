@@ -22,7 +22,7 @@ export const FR = {
     login: 'Se connecter',
     signup: 'Créer mon compte',
     haveAccount: 'J’ai déjà un compte',
-    noAccount: 'Première fois ici',
+    noAccount: 'Créer un compte',
     cardTitle: 'Tu as reçu une carte ?',
     cardLabel: 'Les deux mots',
     cardHint: 'Les deux petits mots écrits sur ta carte, un par case.',

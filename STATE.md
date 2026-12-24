@@ -32,6 +32,8 @@
 
 **The same for Proches, « Chez nous » and the other parent's link (2026-12-23):** `/amis`, `HomeCardForm` (a failed read showed a blank form whose save erased the stored card) and `/rejoindre` (only a 404 or a missing token is a dead link) show `QueryError` with « Réessayer ». Same guard spec.
 
+**The signup tab says what it does (2026-12-24):** on the Door it now reads « Créer un compte » / “Create an account” (also in `index.html`'s bare text); the submit button stays « Créer mon compte ». Guard: `newthings.spec.ts`, both languages at 320 px.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

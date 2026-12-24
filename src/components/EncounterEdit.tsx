@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { ValidForm } from './ValidForm'
 import { useMutation } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { useLang, useT } from '../i18n'
 import { endFromTime, fromLocalInput, toLocalInput, toLocalTime } from '../lib/format'
 import { clientDiff, isPrivate, showValue, type Snap } from '../lib/changes'
@@ -38,7 +38,7 @@ export function EncounterEdit({
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => api<{ changed: number; notified: number; notifiedSkipped?: number }>('encounters', { method: 'PATCH', body: { id: e.id, ...body } }),
     onSuccess: (r) => onSaved(guestsChangedNow.current && r.changed === 0 ? { ...r, changed: 1 } : r),
-    onError: (x) => setErr(x.message),
+    onError: (x) => setErr(x instanceof ApiError ? x.message : t.common.error),
   })
 
   const before: Snap = { title: e.title, starts_at: e.starts_at, ends_at: e.ends_at, place: e.place, address: e.address, map_url: e.map_url, note: e.note, planB, gift, status: e.status }

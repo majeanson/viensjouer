@@ -4,6 +4,7 @@ import { useLang, useT } from '../i18n'
 import { ago, whenShort } from '../lib/format'
 import { Face } from './Face'
 import { Icon } from './Icon'
+import { Refusal } from './Refusal'
 import { focusIfFinePointer } from '../lib/focus'
 
 // « Le tableau » — the rencontre's message board, for everyone who is invited: where to meet, what to
@@ -76,7 +77,7 @@ export function MessageBoard({
   messages: BoardMessage[]
   canPost: boolean
   posting: boolean
-  err?: string | null // the invitation shows a refusal here; the host page has its own line for every action
+  err?: string | null // a refused post, pin or removal shows here
   onPost: (text: string) => Promise<unknown> // settles with the server's answer
   onDelete?: (m: BoardMessage) => void
   onPin?: (m: BoardMessage, pinned: boolean) => void
@@ -198,7 +199,7 @@ export function MessageBoard({
       ) : (
         messages.length > 0 && <p className="muted small" style={{ margin: '0.75rem 0 0' }}>{t.board.closed}</p>
       )}
-      {err && <div className="notice notice--err" role="alert" style={{ marginTop: '0.75rem' }}>{err}</div>}
+      {err && <Refusal err={err} />}
       </div>
     </details>
   )

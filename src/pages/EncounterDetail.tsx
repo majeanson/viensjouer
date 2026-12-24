@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { K } from '../lib/query'
 import { useAuth } from '../lib/auth'
 import { useLang, useT } from '../i18n'
@@ -23,6 +23,13 @@ import { Rel } from '../components/Rel'
 import { Face } from '../components/Face'
 import { colourOf } from '../lib/palette'
 import { QueryError } from '../components/QueryError'
+import { Refusal } from '../components/Refusal'
+
+// Where on the page an action failed: the alert shows there, and only there. One family's controls carry the invitation's id.
+// « top » is for what has no place of its own (the automatic send).
+type Area =
+  | 'top' | 'thanks' | 'here' | 'sendAll' | 'resendAll' | 'addFamily' | 'slots' | 'bring' | 'board' | 'postpone' | 'whyCancel' | 'confirm' | 'cancel'
+  | `${'send' | 'code' | 'scope' | 'record' | 'relais'}:${string}`
 
 interface Detail {
   encounter: Encounter & { details: Record<string, string>; hereOpen: boolean }
@@ -79,7 +86,7 @@ export function EncounterDetail() {
   const shared = useQuery({ queryKey: K.sharedCircles, queryFn: () => api<{ circles: SharedCircle[] }>('shared-circles') })
   const health = useQuery({ queryKey: ['health'], queryFn: () => api<{ photos: boolean }>('health'), staleTime: 60_000 })
   const [copied, setCopied] = useState<string | null>(null)
-  const [err, setErr] = useState<string | null>(null)
+  const [err, setErr] = useState<{ area: Area; message: string } | null>(null)
   const [addMore, setAddMore] = useState(false)
   const [relaisFor, setRelaisFor] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -92,43 +99,58 @@ export function EncounterDetail() {
     void qc.invalidateQueries({ queryKey: K.encounters })
     void qc.invalidateQueries({ queryKey: K.calendar })
   }
-  const fail = (e: Error) => setErr(e.message)
   // Cleared when a new attempt starts, so the same failure twice is announced twice.
   const clear = () => setErr(null)
+  // The server's own sentence, or ours when it never answered (the browser's « Failed to fetch » is not for a parent).
+  const fail = (area: Area) => (e: Error) => setErr({ area, message: e instanceof ApiError ? e.message : t.common.error })
+  const failed = (area: Area) => err?.area === area && <Refusal err={err.message} />
 
-  const patch = useMutation({ mutationFn: (body: Record<string, unknown>) => api('encounters', { method: 'PATCH', body: { id, ...body } }), onSuccess: refresh, onMutate: clear, onError: fail })
-  const record = useMutation({ mutationFn: (b: { id: string; reply: 'yes' | 'maybe' | 'no' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: fail })
-  const reshuffle = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'PATCH', body: { id: invId, newCode: true } }), onSuccess: refresh, onMutate: clear, onError: fail })
-  const send = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'POST', body: { id: invId } }), onSuccess: refresh, onMutate: clear, onError: fail })
+  // Several controls share this one: each says where its failure shows.
+  const patch = useMutation({ mutationFn: ({ body }: { area: Area; body: Record<string, unknown> }) => api('encounters', { method: 'PATCH', body: { id, ...body } }), onSuccess: refresh, onMutate: clear, onError: (x, v) => fail(v.area)(x) })
+  const record = useMutation({ mutationFn: (b: { id: string; reply: 'yes' | 'maybe' | 'no' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: (x, b) => fail(`record:${b.id}`)(x) })
+  const reshuffle = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'PATCH', body: { id: invId, newCode: true } }), onSuccess: refresh, onMutate: clear, onError: (x, invId) => fail(`code:${invId}`)(x) })
+  const send = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'POST', body: { id: invId } }), onSuccess: refresh, onMutate: clear, onError: (x, invId) => fail(`send:${invId}`)(x) })
   // One tap for the ones still silent: the same single send as « Renvoyer », one family after the other.
   const resendAll = useMutation({
-    mutationFn: async (ids: string[]) => {
+    mutationFn: async ({ ids }: { ids: string[]; area: Area }) => {
       for (const invId of ids) await api('invitations', { method: 'POST', body: { id: invId } })
     },
     onSuccess: refresh,
     onMutate: clear,
-    onError: fail,
+    onError: (x, v) => fail(v.area)(x),
   })
-  const setScope = useMutation({ mutationFn: (b: { id: string; scope: 'friend' | 'family' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: fail })
-  const announce = useMutation({
-    mutationFn: (reason: string) => api<{ notified: number; notifiedSkipped?: number }>('encounters', { method: 'PATCH', body: { id, announce: true, ...(reason ? { reason } : {}) } }),
+  const setScope = useMutation({ mutationFn: (b: { id: string; scope: 'friend' | 'family' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: (x, b) => fail(`scope:${b.id}`)(x) })
+  // Why it is cancelled: the word goes on the board, then (if asked) by email. The email can fail once the word is up: what was
+  // posted is remembered, so trying again sends only the email.
+  const posted = useRef<string | null>(null)
+  const explain = useMutation({
+    mutationFn: async ({ why, mail }: { why: string; mail: boolean }) => {
+      const word = id + why // the page stays mounted from one rencontre to the next: the same word there is another message
+      if (why && posted.current !== word) {
+        await api('messages', { method: 'POST', body: { encounterId: id, text: `${t.encounters.status.cancelled} : ${why}` } })
+        posted.current = word
+        refresh()
+      }
+      return mail ? api<{ notified: number; notifiedSkipped?: number }>('encounters', { method: 'PATCH', body: { id, announce: true, ...(why ? { reason: why } : {}) } }) : null
+    },
     onSuccess: (r) => {
+      if (!r) return
       setFlash((r.notified ? t.edit.savedNotified(r.notified) : t.edit.nothing) + (r.notifiedSkipped ? ` ${t.common.mailCapped}` : ''))
       setTimeout(() => setFlash(null), 6000)
     },
     onMutate: clear,
-    onError: fail,
+    onError: fail('whyCancel'),
   })
-  const message = useMutation({ mutationFn: (text: string) => api('messages', { method: 'POST', body: { encounterId: id, text } }), onSuccess: refresh, onMutate: clear, onError: fail })
-  const pin = useMutation({ mutationFn: (b: { id: string; pinned: boolean }) => api('messages', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: fail })
+  const message = useMutation({ mutationFn: (text: string) => api('messages', { method: 'POST', body: { encounterId: id, text } }), onSuccess: refresh, onMutate: clear, onError: fail('board') })
+  const pin = useMutation({ mutationFn: (b: { id: string; pinned: boolean }) => api('messages', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: fail('board') })
   const relaisSave = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api('relais', { method: 'POST', body }),
-    onSuccess: () => {
-      setRelaisFor(null)
+    mutationFn: (body: { invitationId: string } & Record<string, unknown>) => api('relais', { method: 'POST', body }),
+    onSuccess: (_r, b) => {
+      setRelaisFor((now) => (now === b.invitationId ? null : now)) // never the form opened since for another family
       refresh()
     },
     onMutate: clear,
-    onError: fail,
+    onError: (x, b) => fail(`relais:${b.invitationId}`)(x),
   })
   // Choosing a time moves the rencontre to it (an ordinary edit, so the families see what changed) and clears the offer.
   const settle = useMutation({
@@ -139,10 +161,10 @@ export function EncounterDetail() {
     },
     onSuccess: refresh,
     onMutate: clear,
-    onError: fail,
+    onError: fail('slots'),
   })
-  const dropSlot = useMutation({ mutationFn: (slot: string) => api('slots', { method: 'DELETE', body: { id: slot } }), onSuccess: refresh, onMutate: clear, onError: fail })
-  const addBring = useMutation({ mutationFn: (label: string) => api('bring', { method: 'POST', body: { encounter: id, label } }), onSuccess: refresh, onMutate: clear, onError: fail })
+  const dropSlot = useMutation({ mutationFn: (slot: string) => api('slots', { method: 'DELETE', body: { id: slot } }), onSuccess: refresh, onMutate: clear, onError: fail('slots') })
+  const addBring = useMutation({ mutationFn: (label: string) => api('bring', { method: 'POST', body: { encounter: id, label } }), onSuccess: refresh, onMutate: clear, onError: fail('bring') })
   const thank = useMutation({
     mutationFn: (text: string) => api<{ sent: number; skipped?: number }>('thanks', { method: 'POST', body: { encounter: id, text } }),
     onSuccess: (r) => {
@@ -151,14 +173,19 @@ export function EncounterDetail() {
       setTimeout(() => setFlash(null), 6000)
     },
     onMutate: clear,
-    onError: fail,
+    onError: fail('thanks'),
   })
-  const relaisDel = useMutation({ mutationFn: (invitationId: string) => api('relais', { method: 'DELETE', body: { invitationId } }), onSuccess: refresh, onMutate: clear, onError: fail })
+  const relaisDel = useMutation({ mutationFn: (invitationId: string) => api('relais', { method: 'DELETE', body: { invitationId } }), onSuccess: refresh, onMutate: clear, onError: (x, invitationId) => fail(`relais:${invitationId}`)(x) })
 
   // Cancelling happens now and can be taken back; deleting waits a few seconds behind the undo bar.
   function cancel(series: boolean, prev: Encounter['status']) {
-    patch.mutate({ status: 'cancelled', ...(series ? { series: true } : {}) })
-    toast.done(series ? t.undo.cancelledSeries : t.undo.cancelled, () => patch.mutate({ status: prev === 'cancelled' ? 'proposed' : prev, ...(series ? { series: true } : {}) }))
+    const all = series ? { series: true } : {}
+    posted.current = null // a new cancellation, a new word
+    // « Annulée » only once it is: a refusal must not show both.
+    patch.mutateAsync({ area: 'cancel', body: { status: 'cancelled', ...all } }).then(
+      () => toast.done(series ? t.undo.cancelledSeries : t.undo.cancelled, () => patch.mutate({ area: 'cancel', body: { status: prev === 'cancelled' ? 'proposed' : prev, ...all } })),
+      () => {},
+    )
   }
   function deleteIt() {
     qc.setQueryData<{ encounters: Encounter[] } | undefined>(K.encounters, (d) => (d ? { ...d, encounters: d.encounters.filter((x) => x.id !== id) } : d))
@@ -274,9 +301,9 @@ export function EncounterDetail() {
           {invitations.length === 0 ? t.step.invite : unsentMail.length > 0 ? t.step.send(unsentMail.length) : silent.length > 0 ? t.step.wait(silent.length) : t.step.ready}
         </p>
       )}
-      {justSent?.autoSend && unsentMail.length > 0 && !editing && <AutoSend ids={unsentMail.map((i) => i.id)} send={async (ids) => { await resendAll.mutateAsync(ids); setFlash(t.encounters.sentNow(ids.length)); setTimeout(() => setFlash(null), 6000) }} />}
+      {justSent?.autoSend && unsentMail.length > 0 && !editing && <AutoSend ids={unsentMail.map((i) => i.id)} send={async (ids) => { await resendAll.mutateAsync({ ids, area: 'top' }); setFlash(t.encounters.sentNow(ids.length)); setTimeout(() => setFlash(null), 6000) }} />}
       {flash && <div className="notice">{flash}</div>}
-      {err && <div className="notice notice--err" role="alert">{err}</div>}
+      {err?.area === 'top' && <div className="notice notice--err" role="alert">{err.message}</div>}
       {editing ? (
         <EncounterEdit
           e={e}
@@ -309,6 +336,7 @@ export function EncounterDetail() {
           <p className="muted small">{t.thanks.hint}</p>
           <textarea className="input" name="text" maxLength={500} defaultValue={t.thanks.default} aria-label={t.thanks.title} />
           <button className="btn btn--primary" style={{ marginTop: '0.5rem' }} disabled={thank.isPending}>{t.thanks.send}</button>
+          {failed('thanks')}
         </form>
       )}
       {e.thanked_at && <p className="muted small">{t.thanks.done}</p>}
@@ -318,9 +346,10 @@ export function EncounterDetail() {
           {e.kind === 'park' && e.status !== 'cancelled' && (e.here_at || e.hereOpen) && (
             <div className="card row">
               <span>{e.here_at ? <strong>{t.kinds.park.hereSince(timeOnly(e.here_at, lang))}</strong> : <span className="muted">{t.kinds.park.hint}</span>}</span>
-              <button className={`btn ${e.here_at ? '' : 'btn--primary'}`} disabled={patch.isPending} onClick={() => patch.mutate({ here: !e.here_at })}>{e.here_at ? t.kinds.park.gone : t.kinds.park.here}</button>
+              <button className={`btn ${e.here_at ? '' : 'btn--primary'}`} disabled={patch.isPending} onClick={() => patch.mutate({ area: 'here', body: { here: !e.here_at } })}>{e.here_at ? t.kinds.park.gone : t.kinds.park.here}</button>
             </div>
           )}
+          {failed('here')}
 
           {/* Until someone answers, « Les invitations » below already says « Sans réponse » for each family: no second list. */}
           {(invitations.length === 0 || invitations.some((i) => i.reply)) && <details className="fold" aria-label={t.roster.title}>
@@ -348,7 +377,8 @@ export function EncounterDetail() {
                 ].filter(Boolean).join(' · ')}
               </p>
             )}
-            {unsentMail.length > 0 && <p style={{ margin: '0 0 0.75rem' }}><button className="btn btn--primary" disabled={resendAll.isPending} onClick={() => resendAll.mutate(unsentMail.map((i) => i.id))}><Icon name="mail" />{t.encounters.sendAll(unsentMail.length)}</button></p>}
+            {unsentMail.length > 0 && <p style={{ margin: '0 0 0.75rem' }}><button className="btn btn--primary" disabled={resendAll.isPending} onClick={() => resendAll.mutate({ ids: unsentMail.map((i) => i.id), area: 'sendAll' })}><Icon name="mail" />{t.encounters.sendAll(unsentMail.length)}</button></p>}
+            {failed('sendAll')}
             {invitations.map((i) => (
               <details key={i.id} className="linkrow friend">
                 <summary>
@@ -369,6 +399,7 @@ export function EncounterDetail() {
                     {!i.reply && (canMail(i)
                       ? <button className={`btn btn--small ${i.sent_at ? '' : 'btn--primary'}`} disabled={send.isPending} onClick={() => send.mutate(i.id)}><Icon name="mail" />{i.sent_at ? t.encounters.resend : t.encounters.send}</button>
                       : <button className="btn btn--small btn--primary" onClick={() => void shareMessage(i)}><Icon name="share" />{copied === 's' + i.id ? t.encounters.copied : t.encounters.byText}</button>)}
+                    {failed(`send:${i.id}`)}
                     <details className="more">
                       <summary>{t.form.more}</summary>
                       <div className="stack">
@@ -384,6 +415,7 @@ export function EncounterDetail() {
                             <button className="btn btn--small" onClick={() => void copy(i.token)}>{copied === i.token ? t.encounters.copied : t.encounters.copy}</button>
                             {!i.reply && !i.sent_at && <button className="btn btn--small" disabled={reshuffle.isPending} onClick={() => reshuffle.mutate(i.id)}>{t.encounters.reshuffle}</button>}
                           </div>
+                          {failed(`code:${i.id}`)}
                         </div>
                         <div>
                           <p className="muted small" style={{ margin: '0 0 0.25rem' }}>{t.scope.label}</p>
@@ -392,6 +424,7 @@ export function EncounterDetail() {
                               <button key={s} type="button" className={`btn btn--small ${i.scope === s ? 'btn--on' : ''}`} aria-pressed={i.scope === s} onClick={() => i.scope !== s && setScope.mutate({ id: i.id, scope: s })}>{s === 'friend' ? t.scope.chipFriend(i.child_first_name) : t.scope.chipFamily}</button>
                             ))}
                           </div>
+                          {failed(`scope:${i.id}`)}
                         </div>
                         <div>
                           <p className="muted small" style={{ margin: '0 0 0.25rem' }}>{t.record.label}</p>
@@ -400,6 +433,7 @@ export function EncounterDetail() {
                               <button key={r} type="button" className={`btn btn--small ${i.reply === r ? 'btn--on' : ''}`} aria-pressed={i.reply === r} disabled={record.isPending} onClick={() => record.mutate({ id: i.id, reply: r })}>{t.encounters.reply[r]}</button>
                             ))}
                           </div>
+                          {failed(`record:${i.id}`)}
                         </div>
                         <div className="cluster">
                           {e.kind === 'home' && <button className="btn btn--small" onClick={() => setRelaisFor(relaisFor === i.id ? null : i.id)}>{relaisOf(i.id) ? t.kinds.relais.edit : t.kinds.relais.write}</button>}
@@ -427,10 +461,12 @@ export function EncounterDetail() {
                       </div>
                     </form>
                   )}
+                  {failed(`relais:${i.id}`)}
                 </div>
               </details>
             ))}
-            {silentWithMail.length > 1 && <p style={{ margin: '0.75rem 0 0' }}><button className="btn" disabled={resendAll.isPending} onClick={() => resendAll.mutate(silentWithMail.map((i) => i.id))}><Icon name="mail" />{t.encounters.resendAll(silentWithMail.length)}</button></p>}
+            {silentWithMail.length > 1 && <p style={{ margin: '0.75rem 0 0' }}><button className="btn" disabled={resendAll.isPending} onClick={() => resendAll.mutate({ ids: silentWithMail.map((i) => i.id), area: 'resendAll' })}><Icon name="mail" />{t.encounters.resendAll(silentWithMail.length)}</button></p>}
+            {failed('resendAll')}
             {invitations.length > 0 && silent.length > 0 && (
               <details className="more" open={!anyEmail} style={{ marginTop: '0.75rem' }}>
                 <summary>{t.encounters.howTitle}</summary>
@@ -445,12 +481,13 @@ export function EncounterDetail() {
             {notYet.length > 0 && (addMore ? (
               <div className="stack" style={{ marginTop: '0.75rem' }}>
                 {notYet.map((f) => (
-                  <button key={f.id} className="btn" onClick={() => { patch.mutate({ invite: [f.id] }); setAddMore(false) }}>{f.child_first_name} · {f.parent_name}</button>
+                  <button key={f.id} className="btn" onClick={() => { patch.mutate({ area: 'addFamily', body: { invite: [f.id] } }); setAddMore(false) }}>{f.child_first_name} · {f.parent_name}</button>
                 ))}
               </div>
             ) : (
               <button className="btn" style={{ marginTop: '0.75rem' }} onClick={() => setAddMore(true)}>{t.encounters.addFamily}</button>
             ))}
+            {failed('addFamily')}
           </div>
         </div>
 
@@ -467,6 +504,7 @@ export function EncounterDetail() {
                   </span>
                 </div>
               ))}
+              {failed('slots')}
             </section>
           )}
           {/* Everything that is not the plan or the families: one fold, so the page is the rencontre and who is coming. */}
@@ -488,13 +526,15 @@ export function EncounterDetail() {
                       ev.preventDefault()
                       const f = ev.currentTarget
                       const label = String(new FormData(f).get('label') ?? '').trim()
-                      if (label) addBring.mutate(label)
-                      f.reset()
+                      if (!label) return f.reset()
+                      // Emptied only once the server has it, and only if nothing else was typed since.
+                      addBring.mutate(label, { onSuccess: () => { if (String(new FormData(f).get('label') ?? '').trim() === label) f.reset() } })
                     }}
                   >
                     <input className="input" name="label" maxLength={60} placeholder={t.bring.placeholder} aria-label={t.bring.title} style={{ flex: '1 1 10rem' }} />
                     <button className="btn" disabled={addBring.isPending}>{t.bring.add}</button>
                   </form>
+                  {failed('bring')}
                 </div>
               </details>
               {/* The day's photos: offered once the day has started (or when there already are some), not as an empty fold for days before. */}
@@ -522,6 +562,7 @@ export function EncounterDetail() {
                 messages={messages}
                 canPost
                 posting={message.isPending}
+                err={err?.area === 'board' ? err.message : null}
                 isHost
                 seenKey={`h-${id}`}
                 onPost={(text) => message.mutateAsync(text)}
@@ -559,7 +600,7 @@ export function EncounterDetail() {
             const f = new FormData(ev.currentTarget)
             const reason = String(f.get('why') ?? '').trim()
             patch.mutate(
-              { status: 'postponed', ...(reason ? { reason } : {}), ...(f.get('series') === 'on' ? { series: true } : {}), notify: f.get('notify') === 'on' },
+              { area: 'postpone', body: { status: 'postponed', ...(reason ? { reason } : {}), ...(f.get('series') === 'on' ? { series: true } : {}), notify: f.get('notify') === 'on' } },
               { onSuccess: () => setPostponing(false) },
             )
           }}
@@ -575,29 +616,39 @@ export function EncounterDetail() {
           </div>
         </form>
       )}
+      {failed('postpone')}
       {e.status === 'postponed' && <div className="notice" role="status">{t.encounters.postponedHost}</div>}
       {e.status === 'cancelled' && (
         <form
           className="card"
           onSubmit={(ev) => {
             ev.preventDefault()
-            const why = String(new FormData(ev.currentTarget).get('why') ?? '').trim()
-            const mail = new FormData(ev.currentTarget).get('notify') === 'on'
-            if (!why && !mail) return
-            if (why) message.mutate(`${t.encounters.status.cancelled} : ${why}`)
-            if (mail) announce.mutate(why)
-            ev.currentTarget.reset()
+            const f = ev.currentTarget
+            const read = () => ({ why: String(new FormData(f).get('why') ?? '').trim(), mail: new FormData(f).get('notify') === 'on' })
+            const asked = read()
+            if (!asked.why && !asked.mail) return
+            // Emptied only once all of it went through, and only if nothing was changed since.
+            explain.mutate(asked, {
+              onSuccess: () => {
+                const now = read()
+                if (now.why !== asked.why || now.mail !== asked.mail) return
+                f.reset()
+                posted.current = null
+              },
+            })
           }}
         >
           <h3><Icon name="message" />{t.encounters.whyCancel}</h3>
           <p className="muted small">{t.encounters.whyCancelHint}</p>
           <label className="field"><span className="sr-only">{t.encounters.whyCancel}</span><input className="input" name="why" maxLength={200} placeholder={t.encounters.whyCancelPlaceholder} /></label>
           {!!me.mail && invitations.some((i) => (i.email || i.via_circle) && i.reply !== 'no') && <label className="check"><input type="checkbox" name="notify" /><span>{t.edit.notify}</span></label>}
-          <button className="btn btn--primary" disabled={message.isPending}>{t.board.send}</button>
+          <button className="btn btn--primary" disabled={explain.isPending}>{t.board.send}</button>
+          {failed('whyCancel')}
         </form>
       )}
       <div className="endactions">
-        {e.status === 'proposed' && <button className="btn btn--primary btn--big" onClick={() => patch.mutate({ status: 'confirmed' })}><Icon name="check" />{t.encounters.confirm}</button>}
+        {e.status === 'proposed' && <button className="btn btn--primary btn--big" onClick={() => patch.mutate({ area: 'confirm', body: { status: 'confirmed' } })}><Icon name="check" />{t.encounters.confirm}</button>}
+        {failed('confirm')}
         <details className="more">
           <summary>{t.encounters.moreOptions}</summary>
           <CoverPicture mode="controls" encounterId={e.id} cover={e.cover ?? null} enabled={!!health.data?.photos && e.status !== 'cancelled'} onChanged={refresh} />
@@ -608,6 +659,7 @@ export function EncounterDetail() {
             {e.series_id && e.status !== 'cancelled' && <button className="btn btn--danger" onClick={() => cancel(true, e.status)}>{t.encounters.cancelSeries}</button>}
             <button className="btn btn--danger" onClick={deleteIt}><Icon name="trash" />{t.encounters.delete}</button>
           </div>
+          {failed('cancel')}
         </details>
       </div>
     </>

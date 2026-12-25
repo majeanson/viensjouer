@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { child, fam } from './fixtures'
+import { child, fam, soon } from './fixtures'
 
 // The 2026-10-29 batch, in the browser, API stubbed: the credit line, nap-aware slots, the friend import, the unsubscribe page,
 // the install offer, the bot check. (The Worker side of each is held by its own unit test on a real database.)
@@ -537,4 +537,81 @@ test('a code that was already used says so, with the way to sign in', async ({ p
   await page.goto('/banquet-liseron')
   await expect(page.getByText('Ce lien a déjà servi.')).toBeVisible()
   await expect(page.getByLabel('Choisissez un mot de passe')).toHaveCount(0)
+})
+
+// ---- a « fenêtre ouverte » offered to two families: what became of each email is said by that family, and only there ----------
+
+async function openWindow(page: Page, put: Handler) {
+  const target = (id: string, kid: string, parent: string) => ({ id, token: `lune-${id}`, reply: null, reply_note: null, parent_name: parent, child_first_name: kid, emailable: 1 })
+  await page.setViewportSize({ width: 320, height: 700 })
+  const stub = await host(page, {
+    'GET auth/me': () => ({ json: { signedIn: true, email: 'm@example.com', displayName: 'Marc', household: { id: 'h', name: 'H', tz: 'America/Toronto' }, mail: true, demo: false } }),
+    'GET calendar': () => ({ json: { items: [{ at: soon, type: 'window', id: 'w1', endsAt: soon + 7200, note: null }], birthdays: [], today: '2030-01-01' } }),
+    'GET windows': () => ({ json: { windows: [{ id: 'w1', child_id: 'c1', starts_at: soon, ends_at: soon + 7200, note: null, targets: [target('t1', 'Léa', 'Julie'), target('t2', 'Max', 'Anne')] }] } }),
+    'PUT windows': put,
+  })
+  await page.goto('/rencontres')
+  await page.locator('details.friend > summary', { hasText: 'Je suis libre' }).click()
+  const family = (kid: string) => page.locator('details.friend .linkrow', { hasText: kid })
+  const send = (kid: string) => family(kid).getByRole('button', { name: 'Envoyer par courriel' })
+  const sent = () => stub.calls.filter((c) => c.method === 'PUT' && c.path === 'windows').map((c) => c.body?.targetId)
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  return { family, send, sent, fits }
+}
+
+test('a window sent by email says so by that family, and a second tap sends nothing more', async ({ page }) => {
+  const { family, send, sent, fits } = await openWindow(page, () => ({ json: { ok: true } }))
+  await send('Max').dblclick()
+  await expect(family('Max').getByRole('status')).toHaveText('Courriel envoyé.')
+  await expect(send('Max')).toBeDisabled()
+  await send('Max').click({ force: true })
+  await expect(family('Max').getByRole('button', { name: 'Copier le lien' })).toBeEnabled()
+  await expect(family('Léa').getByRole('status')).toHaveCount(0)
+  await send('Léa').click()
+  await expect(family('Léa').getByRole('status')).toHaveText('Courriel envoyé.')
+  expect(sent()).toEqual(['t2', 't1'])
+  await fits()
+})
+
+test('a window email the server refuses says why by that family, and can be tried again', async ({ page }) => {
+  const cap = 'Limite de courriels du jour atteinte. Copie le lien.'
+  let refuse = true
+  const { family, send, sent, fits } = await openWindow(page, (b) => (refuse && b?.targetId === 't2' ? { status: 429, json: { error: cap } } : { json: { ok: true } }))
+  await send('Max').click()
+  await expect(family('Max').getByRole('alert')).toHaveText(cap)
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await fits()
+  await send('Léa').click()
+  await expect(family('Léa').getByRole('status')).toHaveText('Courriel envoyé.')
+  await expect(family('Max').getByRole('alert')).toHaveText(cap)
+  refuse = false
+  await send('Max').click()
+  await expect(family('Max').getByRole('status')).toHaveText('Courriel envoyé.')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(sent()).toEqual(['t2', 't1', 't2'])
+})
+
+test('a window email that gets no answer says so in our words, on a dropped request and with the phone offline', async ({ page, context }) => {
+  const { family, send } = await openWindow(page, () => undefined)
+  let tries = 0
+  let drop = () => {}
+  await page.route('**/api/windows', async (r) => {
+    if (r.request().method() !== 'PUT') return r.fallback()
+    const dropped = new Promise<void>((ok) => { drop = ok })
+    tries++
+    await dropped
+    return r.abort('internetdisconnected')
+  })
+  const alert = family('Max').getByRole('alert')
+  await send('Max').click()
+  await expect.poll(() => tries).toBe(1)
+  drop()
+  await expect(alert).toHaveText('Ça n’a pas marché. Réessaie.')
+  await context.setOffline(true)
+  await send('Max').click()
+  await expect.poll(() => tries).toBe(2)
+  await expect(alert).toHaveCount(0) // gone while the new attempt is away, so the same words are announced again
+  drop()
+  await expect(alert).toHaveText('Ça n’a pas marché. Réessaie.')
+  await expect(send('Max')).toBeEnabled()
 })

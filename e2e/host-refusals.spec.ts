@@ -164,7 +164,7 @@ test('refused send-all, added family and time choice each show in their own card
   for (const w of ['POST invitations', 'PATCH encounters', 'DELETE slots']) server.refuse.add(w)
   const links = page.locator('.card', { has: page.getByRole('heading', { name: 'Les invitations' }) })
   await links.getByRole('button', { name: /^Envoyer/ }).first().click()
-  await onlyAlertIn(page, links)
+  await onlyAlertIn(page, links, `Le courriel n’est pas parti pour les familles de ces enfants : Léa, Max. ${WAIT}`)
   await links.getByRole('button', { name: 'Inviter une autre famille' }).click()
   await links.getByRole('button', { name: 'Zoé · Anne' }).click()
   await expect.poll(() => server.of('PATCH encounters').length).toBe(1)

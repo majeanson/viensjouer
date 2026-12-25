@@ -921,6 +921,73 @@ test('once they were emailed, the silent ones can be nudged in one tap, and a fa
   await expect(page.getByRole('button', { name: 'Envoyer par texto' })).toHaveCount(2)
 })
 
+// A server with a memory: a sent family gets its `sent_at`, Max (i2) is turned down until `open`, and a family emailed under
+// 5 minutes ago is refused like the real one.
+const REFUSED = 'Limite de courriels atteinte pour aujourd’hui.'
+async function mailServer(page: Page, sentAt: number | null) {
+  const rows = [['i1', 'Léa'], ['i2', 'Max'], ['i3', 'Zoé']].map(([id, kid]) => ({ ...inv(id, `f-${id}`, kid, 'Parent', null), email: `${id}@example.com`, sent_at: sentAt }))
+  const server = { open: false }
+  const stub = await host(page, {
+    'GET auth/me': () => ({ json: MAIL_ME }),
+    'GET families': () => ({ json: { families: rows.map((r) => fam(r.friend_family_id, r.child_first_name, 'Parent', { email: r.email })) } }),
+    'POST encounters': () => ({ status: 201, json: { id: 'e1', ids: ['e1'] } }),
+    'GET encounters': (_b, url) => (url.searchParams.get('id') ? { json: detail(rows) } : { json: { encounters: [enc()], invitations: [] } }),
+    'POST invitations': (b) => {
+      const row = rows.find((r) => r.id === b?.id)!
+      const at = Math.floor(Date.now() / 1000)
+      if (row.sent_at && row.sent_at >= at - 300) return { status: 429, json: { error: 'Le courriel vient de partir.' } }
+      if (row.id === 'i2' && !server.open) return { status: 429, json: { error: REFUSED } }
+      row.sent_at = at
+      return { json: { ok: true } }
+    },
+  })
+  return { server, posted: () => stub.calls.filter((c) => c.method === 'POST' && c.path === 'invitations').map((c) => c.body?.id) }
+}
+const MISSED = `Le courriel n’est pas parti pour la famille de cet enfant : Max. ${REFUSED}`
+
+for (const { what, sentAt, first, again } of [
+  { what: 'first send', sentAt: null, first: 'Envoyer à 3 familles par courriel', again: 'Envoyer à 1 famille par courriel' },
+  { what: 'resend', sentAt: now - 3600, first: 'Renvoyer aux 3 familles sans réponse', again: 'Renvoyer à 1 famille sans réponse' },
+]) {
+  test(`one refused family does not stop the others (${what}): the alert names it, and a second tap emails only that one`, async ({ page }) => {
+    const { server, posted } = await mailServer(page, sentAt)
+    await page.goto('/rencontres/e1')
+    await page.getByRole('button', { name: first }).click()
+    await expect.poll(posted).toEqual(['i1', 'i2', 'i3'])
+    await expect(page.getByRole('alert')).toHaveText(MISSED)
+    server.open = true
+    await page.getByRole('button', { name: again }).click()
+    await expect.poll(posted).toEqual(['i1', 'i2', 'i3', 'i2'])
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^(Envoyer à|Renvoyer aux?|Renvoyer à) \d+ famille/ })).toHaveCount(0) // all three were just emailed
+  })
+}
+
+test('after the automatic send, the notice counts only what left and the refused family is named by the button', async ({ page }) => {
+  const { server, posted } = await mailServer(page, null)
+  await page.goto('/rencontres/nouvelle')
+  for (const kid of ['Léa', 'Max', 'Zoé']) await page.getByRole('checkbox', { name: new RegExp(kid) }).check()
+  await page.getByRole('button', { name: 'Inviter', exact: true }).click()
+  await expect.poll(posted, { timeout: 12_000 }).toEqual(['i1', 'i2', 'i3'])
+  await expect(page.getByText('2 invitations envoyées par courriel.')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText(MISSED)
+  server.open = true
+  await page.getByRole('button', { name: 'Envoyer à 1 famille par courriel' }).click()
+  await expect.poll(posted).toEqual(['i1', 'i2', 'i3', 'i2'])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('with no network, both missed families are named and the sentence is ours', async ({ page }) => {
+  await host(page, {
+    'GET auth/me': () => ({ json: MAIL_ME }),
+    'GET encounters': (_b, url) => (url.searchParams.get('id') ? { json: detail([inv('i1', 'f1', 'Léa', 'Julie', null, { email: 'j@example.com' }), inv('i2', 'f2', 'Max', 'Paul', null, { email: 'p@example.com' })]) } : { json: { encounters: [enc()], invitations: [] } }),
+  })
+  await page.route('**/api/invitations', (r) => r.abort('internetdisconnected'))
+  await page.goto('/rencontres/e1')
+  await page.getByRole('button', { name: 'Envoyer à 2 familles par courriel' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Le courriel n’est pas parti pour les familles de ces enfants : Léa, Max. Ça n’a pas marché. Réessaie.')
+})
+
 test('an answered family is one calm line: no send buttons until it is needed', async ({ page }) => {
   await host(page, {
     'GET encounters': (_b, url) => (url.searchParams.get('id') ? { json: detail([inv('i1', 'f1', 'Léa', 'Julie', 'yes'), inv('i2', 'f2', 'Max', 'Paul', null)]) } : { json: { encounters: [enc()], invitations: [] } }),

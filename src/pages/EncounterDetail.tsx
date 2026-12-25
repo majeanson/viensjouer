@@ -26,10 +26,12 @@ import { QueryError } from '../components/QueryError'
 import { Refusal } from '../components/Refusal'
 
 // Where on the page an action failed: the alert shows there, and only there. One family's controls carry the invitation's id.
-// « top » is for what has no place of its own (the automatic send).
 type Area =
-  | 'top' | 'thanks' | 'here' | 'sendAll' | 'resendAll' | 'addFamily' | 'slots' | 'bring' | 'board' | 'postpone' | 'whyCancel' | 'confirm' | 'cancel'
+  | 'thanks' | 'here' | 'sendAll' | 'resendAll' | 'addFamily' | 'slots' | 'bring' | 'board' | 'postpone' | 'whyCancel' | 'confirm' | 'cancel'
   | `${'send' | 'code' | 'scope' | 'record' | 'relais'}:${string}`
+
+// The server refuses a second email to the same family for 5 minutes (RESEND_COOLDOWN_SEC in functions/api/invitations.ts).
+const RESEND_WAIT_SEC = 5 * 60
 
 interface Detail {
   encounter: Encounter & { details: Record<string, string>; hereOpen: boolean }
@@ -57,15 +59,15 @@ function PlusFold({ messages, seenKey, children }: { messages: BoardMessage[]; s
 }
 
 // Straight from the new-rencontre form: the links go out by email by themselves, a few seconds later, unless « Annuler » is tapped.
-function AutoSend({ ids, send }: { ids: string[]; send: (ids: string[]) => Promise<unknown> }) {
+function AutoSend({ to, send }: { to: Invitation[]; send: (to: Invitation[]) => Promise<unknown> }) {
   const t = useT()
   const toast = useToast()
   const fired = useRef(false)
   useEffect(() => {
     if (fired.current) return
     fired.current = true
-    toast.later(t.encounters.autoSending(ids.length), () => send(ids))
-  }, [ids, send, t, toast])
+    toast.later(t.encounters.autoSending(to.length), () => send(to))
+  }, [to, send, t, toast])
   return null
 }
 
@@ -102,7 +104,8 @@ export function EncounterDetail() {
   // Cleared when a new attempt starts, so the same failure twice is announced twice.
   const clear = () => setErr(null)
   // The server's own sentence, or ours when it never answered (the browser's « Failed to fetch » is not for a parent).
-  const fail = (area: Area) => (e: Error) => setErr({ area, message: e instanceof ApiError ? e.message : t.common.error })
+  const reason = (e: unknown) => (e instanceof ApiError ? e.message : t.common.error)
+  const fail = (area: Area) => (e: Error) => setErr({ area, message: reason(e) })
   const failed = (area: Area) => err?.area === area && <Refusal err={err.message} />
 
   // Several controls share this one: each says where its failure shows.
@@ -110,15 +113,32 @@ export function EncounterDetail() {
   const record = useMutation({ mutationFn: (b: { id: string; reply: 'yes' | 'maybe' | 'no' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: (x, b) => fail(`record:${b.id}`)(x) })
   const reshuffle = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'PATCH', body: { id: invId, newCode: true } }), onSuccess: refresh, onMutate: clear, onError: (x, invId) => fail(`code:${invId}`)(x) })
   const send = useMutation({ mutationFn: (invId: string) => api('invitations', { method: 'POST', body: { id: invId } }), onSuccess: refresh, onMutate: clear, onError: (x, invId) => fail(`send:${invId}`)(x) })
-  // One tap for the ones still silent: the same single send as « Renvoyer », one family after the other.
-  const resendAll = useMutation({
-    mutationFn: async ({ ids }: { ids: string[]; area: Area }) => {
-      for (const invId of ids) await api('invitations', { method: 'POST', body: { id: invId } })
+  // One tap for several families: the same single send as « Renvoyer », one after the other. A refusal never stops the next
+  // ones; the alert names who was missed. Gives back how many emails really left.
+  const sendMany = useMutation({
+    mutationFn: async ({ to }: { to: Invitation[]; area: Area }) => {
+      const missed: { child: string; error: unknown }[] = []
+      for (const i of to) {
+        try {
+          await api('invitations', { method: 'POST', body: { id: i.id } })
+        } catch (error) {
+          missed.push({ child: i.child_first_name, error })
+        }
+      }
+      return { sent: to.length - missed.length, missed }
     },
-    onSuccess: refresh,
+    onSuccess: ({ missed }, v) => {
+      if (missed.length > 0) setErr({ area: v.area, message: `${t.encounters.notSent(missed.length, missed.map((m) => m.child).join(', '))} ${reason(missed[0].error)}` })
+      refresh()
+    },
     onMutate: clear,
-    onError: (x, v) => fail(v.area)(x),
   })
+  async function autoSend(to: Invitation[]) {
+    const { sent } = await sendMany.mutateAsync({ to, area: 'sendAll' })
+    if (sent === 0) return
+    setFlash(t.encounters.sentNow(sent))
+    setTimeout(() => setFlash(null), 6000)
+  }
   const setScope = useMutation({ mutationFn: (b: { id: string; scope: 'friend' | 'family' }) => api('invitations', { method: 'PATCH', body: b }), onSuccess: refresh, onMutate: clear, onError: (x, b) => fail(`scope:${b.id}`)(x) })
   // Why it is cancelled: the word goes on the board, then (if asked) by email. The email can fail once the word is up: what was
   // posted is remembered, so trying again sends only the email.
@@ -272,6 +292,8 @@ export function EncounterDetail() {
   const canMail = (i: Invitation) => !!me.mail && (!!i.email || !!i.via_circle) && !i.email_bounced_at && !i.mail_stopped_at
   const unsentMail = invitations.filter((i) => !i.reply && !i.sent_at && canMail(i))
   const silentWithMail = invitations.filter((i) => !i.reply && !!i.sent_at && canMail(i))
+  // Not the ones emailed minutes ago: the server would refuse them. Counted from the last read, which also redraws the button every 30 s.
+  const canResend = silentWithMail.filter((i) => i.sent_at! < Math.floor(q.dataUpdatedAt / 1000) - RESEND_WAIT_SEC)
   const anyEmail = invitations.some(canMail)
   const who = (i: Invitation) => `${i.child_first_name} (${i.parent_name})`
 
@@ -301,9 +323,8 @@ export function EncounterDetail() {
           {invitations.length === 0 ? t.step.invite : unsentMail.length > 0 ? t.step.send(unsentMail.length) : silent.length > 0 ? t.step.wait(silent.length) : t.step.ready}
         </p>
       )}
-      {justSent?.autoSend && unsentMail.length > 0 && !editing && <AutoSend ids={unsentMail.map((i) => i.id)} send={async (ids) => { await resendAll.mutateAsync({ ids, area: 'top' }); setFlash(t.encounters.sentNow(ids.length)); setTimeout(() => setFlash(null), 6000) }} />}
+      {justSent?.autoSend && unsentMail.length > 0 && !editing && <AutoSend to={unsentMail} send={autoSend} />}
       {flash && <div className="notice">{flash}</div>}
-      {err?.area === 'top' && <div className="notice notice--err" role="alert">{err.message}</div>}
       {editing ? (
         <EncounterEdit
           e={e}
@@ -377,7 +398,7 @@ export function EncounterDetail() {
                 ].filter(Boolean).join(' · ')}
               </p>
             )}
-            {unsentMail.length > 0 && <p style={{ margin: '0 0 0.75rem' }}><button className="btn btn--primary" disabled={resendAll.isPending} onClick={() => resendAll.mutate({ ids: unsentMail.map((i) => i.id), area: 'sendAll' })}><Icon name="mail" />{t.encounters.sendAll(unsentMail.length)}</button></p>}
+            {unsentMail.length > 0 && <p style={{ margin: '0 0 0.75rem' }}><button className="btn btn--primary" disabled={sendMany.isPending} onClick={() => sendMany.mutate({ to: unsentMail, area: 'sendAll' })}><Icon name="mail" />{t.encounters.sendAll(unsentMail.length)}</button></p>}
             {failed('sendAll')}
             {invitations.map((i) => (
               <details key={i.id} className="linkrow friend">
@@ -465,7 +486,7 @@ export function EncounterDetail() {
                 </div>
               </details>
             ))}
-            {silentWithMail.length > 1 && <p style={{ margin: '0.75rem 0 0' }}><button className="btn" disabled={resendAll.isPending} onClick={() => resendAll.mutate({ ids: silentWithMail.map((i) => i.id), area: 'resendAll' })}><Icon name="mail" />{t.encounters.resendAll(silentWithMail.length)}</button></p>}
+            {silentWithMail.length > 1 && canResend.length > 0 && <p style={{ margin: '0.75rem 0 0' }}><button className="btn" disabled={sendMany.isPending} onClick={() => sendMany.mutate({ to: canResend, area: 'resendAll' })}><Icon name="mail" />{t.encounters.resendAll(canResend.length)}</button></p>}
             {failed('resendAll')}
             {invitations.length > 0 && silent.length > 0 && (
               <details className="more" open={!anyEmail} style={{ marginTop: '0.75rem' }}>

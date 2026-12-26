@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { useAttempt } from '../lib/attempt'
 import { useAuth } from '../lib/auth'
 import { useT } from '../i18n'
 import { linkFor, linkLabel } from '../lib/link'
 import type { Child, Family } from '../lib/types'
 import { K } from '../lib/query'
 import { Icon } from './Icon'
+import { Refusal } from './Refusal'
 
 interface Open {
   id: string
@@ -24,36 +26,38 @@ export function CircleInvite({ family }: { family: Family }) {
   const open = useQuery({ queryKey: ['circle-invites'], queryFn: () => api<{ invites: Open[] }>('circle-invite'), staleTime: 20_000 })
   const kids = useQuery({ queryKey: K.children, queryFn: () => api<{ children: Child[] }>('children') })
   const [childId, setChildId] = useState('')
-  const [note, setNote] = useState<string | null>(null)
   const children = kids.data?.children ?? []
   const mine = (open.data?.invites ?? []).find((i) => i.familyId === family.id)
   const many = children.length > 1
   const refresh = () => qc.invalidateQueries({ queryKey: ['circle-invites'] })
 
-  const make = useMutation({
-    mutationFn: (send: boolean) => api<{ token: string; sent: boolean }>('circle-invite', { method: 'POST', body: { familyId: family.id, send, ...(childId ? { childId } : {}) } }),
-    onSuccess: (r) => {
-      setNote(r.sent ? t.circleInvite.sent : null)
+  // One family, one code: all its buttons speak in the same place.
+  const act = useAttempt()
+  const busy = act.busy('code')
+  const err = act.err('code')
+  const note = act.note('code')
+  const make = (send: boolean) =>
+    act.run('code', async () => {
+      const r = await api<{ token: string; sent: boolean }>('circle-invite', { method: 'POST', body: { familyId: family.id, send, ...(childId ? { childId } : {}) } })
+      if (r.sent) act.say('code', t.circleInvite.sent)
       void refresh()
-    },
-    onError: (e: Error) => setNote(e.message),
-  })
-  const withdraw = useMutation({
-    mutationFn: (id: string) => api('circle-invite', { method: 'DELETE', body: { id } }),
-    onSuccess: () => {
-      setNote(null)
-      void refresh()
-    },
-  })
+    })
+  // Held until the list is back: a second tap on a code already withdrawn would be refused.
+  const withdraw = (id: string) =>
+    act.run('code', async () => {
+      await api('circle-invite', { method: 'DELETE', body: { id } })
+      await refresh()
+    })
 
   const canMail = !!me.mail && !!family.email && !family.email_bounced_at && !family.mail_stopped_at
   async function share(token: string) {
+    act.clear()
     const text = t.circleInvite.message(family.parent_name, me.displayName ?? '', family.child_first_name, linkFor(token))
     try {
       if (navigator.share && /iPhone|Android/i.test(navigator.userAgent)) await navigator.share({ text })
       else {
         await navigator.clipboard.writeText(text)
-        setNote(t.encounters.copied)
+        act.say('code', t.encounters.copied)
       }
     } catch {
       /* closed the share sheet */
@@ -76,7 +80,8 @@ export function CircleInvite({ family }: { family: Family }) {
         )}
         {!mine ? (
           <div>
-            <button className="btn btn--primary btn--small" disabled={make.isPending || (many && !childId)} onClick={() => make.mutate(false)}><Icon name="heart" />{t.circleInvite.make}</button>
+            <button className="btn btn--primary btn--small" disabled={busy || (many && !childId)} onClick={() => void make(false)}><Icon name="heart" />{t.circleInvite.make}</button>
+            {err && <Refusal err={err} />}
           </div>
         ) : (
           <>
@@ -85,9 +90,10 @@ export function CircleInvite({ family }: { family: Family }) {
               <div className="paper" title={t.encounters.paperHint}>{linkLabel(mine.token)}</div>
             </div>
             <div className="cluster">
-              {canMail && <button className="btn btn--small btn--primary" disabled={make.isPending} onClick={() => make.mutate(true)}><Icon name="mail" />{t.encounters.send}</button>}
+              {canMail && <button className="btn btn--small btn--primary" disabled={busy} onClick={() => void make(true)}><Icon name="mail" />{t.encounters.send}</button>}
               <button className={`btn btn--small ${canMail ? '' : 'btn--primary'}`} onClick={() => void share(mine.token)}><Icon name="share" />{t.encounters.byText}</button>
-              <button className="btn btn--small btn--danger" disabled={withdraw.isPending} onClick={() => withdraw.mutate(mine.id)}>{t.circleInvite.withdraw}</button>
+              <button className="btn btn--small btn--danger" disabled={busy} onClick={() => void withdraw(mine.id)}>{t.circleInvite.withdraw}</button>
+              {err && <Refusal err={err} />}
             </div>
             <p className="muted small" style={{ margin: 0 }}>{canMail ? t.circleInvite.waysMail : t.circleInvite.waysNoMail}</p>
           </>

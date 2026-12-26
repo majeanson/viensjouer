@@ -81,6 +81,104 @@ test('Amis lists a shared circle as one closed row; open, it shows first names o
   await expect.poll(() => stub.calls.find((c) => c.method === 'DELETE' && c.path === 'shared-circle-invite')?.body).toEqual({ id: 'x1' })
 })
 
+// What a refused action says, at 320 px: once, beside its own control, and gone when the next attempt starts.
+const OURS = 'Ça n’a pas marché. Réessaie.'
+const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+
+test('a refused rename says so with the invite fold closed, and keeps the typed name; the retry clears it', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  let refuse = true
+  let name = PARK.name
+  const stub = await host(page, {
+    'GET shared-circles': () => ({ json: { circles: [{ ...PARK, name }] } }),
+    'PATCH shared-circles': (b) => (refuse ? { status: 400, json: { error: 'Ce nom ne passe pas.' } } : ((name = String(b?.name)), { json: { ok: true } })),
+  })
+  await page.goto('/amis')
+  const row = page.locator('details.friend').filter({ has: page.locator('.meta') }).filter({ hasText: 'Max · Paul' })
+  await row.locator(':scope > summary').click()
+  await row.getByRole('button', { name: 'Renommer' }).click()
+  await row.getByLabel('Nom du cercle').fill('Les amis du dimanche')
+  await row.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(row.locator('form').getByRole('alert')).toHaveText('Ce nom ne passe pas.')
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await expect(row.locator('details.more')).not.toHaveAttribute('open')
+  await expect(row.getByLabel('Nom du cercle')).toHaveValue('Les amis du dimanche')
+  await fits(page)
+  refuse = false
+  await row.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(row.locator(':scope > summary')).toContainText('Les amis du dimanche')
+  await expect(row.locator('form')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(stub.calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([1, 2].map(() => ({ id: 's1', name: 'Les amis du dimanche' })))
+})
+
+test('two open codes: a refused withdraw or email shows by that family only, never beside a success line', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  let invites = [
+    { id: 'x1', familyId: 'f1', token: 'lune-miel', expiresAt: 0 },
+    { id: 'x2', familyId: 'f2', token: 'banquet-liseron', expiresAt: 0 },
+  ]
+  let refuse = true
+  let answer = () => {}
+  const cap = 'Limite de courriels du jour atteinte. Copie le lien.'
+  await host(page, {
+    'GET shared-circles': () => ({ json: { circles: [{ ...PARK, members: PARK.members.filter((m) => m.key !== 'm2'), invites }] } }),
+    'POST shared-circle-invite': () => (refuse ? { status: 429, json: { error: cap } } : { json: { id: 'x2', token: 'banquet-liseron', sent: true } }),
+  })
+  await page.route('**/api/shared-circle-invite', async (r) => {
+    if (r.request().method() !== 'DELETE') return r.fallback()
+    await new Promise<void>((ok) => { answer = ok })
+    if (refuse) return r.fulfill({ status: 404, json: { error: 'Introuvable.' } })
+    invites = invites.filter((i) => i.id !== 'x2')
+    return r.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/amis')
+  const row = page.locator('details.friend', { hasText: 'Les amis du parc' })
+  await row.locator(':scope > summary').click()
+  await row.getByText('Inviter une famille', { exact: true }).click()
+  const code = (words: string) => row.locator('details.more .stack .stack').filter({ hasText: words })
+  const [lea, zoe] = [code('lune-miel'), code('banquet-liseron')]
+  const withdraw = zoe.getByRole('button', { name: 'Retirer le code' })
+  await withdraw.click()
+  await expect(withdraw).toBeDisabled()
+  answer()
+  await expect(zoe.getByRole('alert')).toHaveText('Introuvable.')
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await fits(page)
+
+  await lea.getByRole('button', { name: 'Envoyer par courriel' }).click()
+  await expect(lea.getByRole('alert')).toHaveText(cap)
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await expect(row.getByRole('status')).toHaveCount(0)
+  await fits(page)
+  refuse = false
+  await zoe.getByRole('button', { name: 'Envoyer par courriel' }).click()
+  await expect(zoe.getByRole('status')).toHaveText('Courriel envoyé.')
+  await expect(lea.getByRole('status')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  await withdraw.click()
+  await expect(withdraw).toBeDisabled()
+  answer()
+  await expect(zoe).toHaveCount(0)
+  await expect(lea).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('with the phone offline, a rename fails at once in our words instead of leaving later', async ({ page, context }) => {
+  await host(page)
+  let tries = 0
+  await page.route('**/api/shared-circles', (r) => (r.request().method() === 'PATCH' ? (tries++, r.abort('internetdisconnected')) : r.fallback()))
+  await page.goto('/amis')
+  const row = page.locator('details.friend', { hasText: 'Les amis du parc' })
+  await row.locator(':scope > summary').click()
+  await row.getByRole('button', { name: 'Renommer' }).click()
+  await context.setOffline(true)
+  await row.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(row.getByRole('alert')).toHaveText(OURS)
+  expect(tries).toBe(1)
+})
+
 test('starting a circle asks only its name; leaving waits behind the undo bar', async ({ page }) => {
   page.on('dialog', (d) => {
     throw new Error(`a browser dialog appeared: ${d.message()}`)

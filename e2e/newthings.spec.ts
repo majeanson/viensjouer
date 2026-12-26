@@ -504,7 +504,85 @@ test('a family with no email gets « Envoyer par texto » and the paper words, n
   await expect(page.getByText(/Par texto ou sur papier/)).toBeVisible()
 })
 
-const CIRCLE = { circle: { hostName: 'Marc', hostChild: 'Noé', familyChild: 'Léa', used: false } }
+test('a refused withdraw or email of a one-to-one code is an alert by its buttons, never a success line; the retry clears it', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  const cap = 'Limite de courriels du jour atteinte. Copie le lien.'
+  let invites = [{ id: 'ci1', familyId: 'f1', token: 'banquet-liseron' }]
+  let refuse = true
+  const stub = await host(page, {
+    'GET auth/me': () => ({ json: { signedIn: true, email: 'm@example.com', displayName: 'Marc', household: { id: 'h', name: 'H', tz: 'America/Toronto' }, mail: true, demo: false } }),
+    'GET families': () => ({ json: { families: [fam('f1', 'Léa', 'Julie', { email: 'j@example.com' })] } }),
+    'GET circle-invite': () => ({ json: { invites } }),
+    'POST circle-invite': () => (refuse ? { status: 429, json: { error: cap } } : { json: { id: 'ci1', token: 'banquet-liseron', sent: true } }),
+    'DELETE circle-invite': () => (refuse ? { status: 404, json: { error: 'Introuvable.' } } : ((invites = []), { json: { ok: true } })),
+  })
+  await page.goto('/amis')
+  await page.locator('.friend > summary').first().click()
+  const fold = page.locator('details.more', { hasText: 'Inviter dans mon cercle' })
+  await fold.locator('summary').click()
+  const buttons = fold.locator('.cluster')
+  await buttons.getByRole('button', { name: 'Envoyer par courriel' }).click()
+  await expect(buttons.getByRole('alert')).toHaveText(cap)
+  await expect(fold.getByRole('status')).toHaveCount(0)
+  await buttons.getByRole('button', { name: 'Retirer le code' }).click()
+  await expect(buttons.getByRole('alert')).toHaveText('Introuvable.')
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  refuse = false
+  await buttons.getByRole('button', { name: 'Envoyer par courriel' }).click()
+  await expect(fold.getByRole('status')).toHaveText('Courriel envoyé.')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await buttons.getByRole('button', { name: 'Retirer le code' }).click()
+  await expect(fold.getByRole('button', { name: 'Créer le code' })).toBeVisible()
+  await expect(fold.getByRole('status')).toHaveCount(0)
+  expect(stub.calls.filter((c) => c.method === 'DELETE').map((c) => c.body)).toEqual([{ id: 'ci1' }, { id: 'ci1' }])
+})
+
+test('the other parent’s link: a refused « Retirer » says so by that link, offline too, and is off while it runs', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  let invites = [{ id: 'p1', token: 'premier-lien' }, { id: 'p2', token: 'second-lien' }]
+  await host(page, { 'GET parent-invite': () => ({ json: { invites } }) })
+  let how: 'refuse' | 'drop' | 'ok' = 'refuse'
+  let answer = () => {}
+  let tries = 0
+  await page.route('**/api/parent-invite', async (r) => {
+    if (r.request().method() !== 'DELETE') return r.fallback()
+    const held = new Promise<void>((ok) => { answer = ok })
+    tries++
+    await held
+    if (how === 'refuse') return r.fulfill({ status: 503, json: { error: 'Le serveur se repose.' } })
+    if (how === 'drop') return r.abort('internetdisconnected')
+    invites = invites.filter((i) => i.id !== 'p2')
+    return r.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/compte?tab=home')
+  const link = (token: string) => page.locator('.card:not(.card--nest)').filter({ has: page.locator('.paper', { hasText: token }) }).last()
+  const second = link('second-lien')
+  const withdraw = second.getByRole('button', { name: 'Retirer' })
+  const attempt = async (n: number) => {
+    await withdraw.click()
+    await expect.poll(() => tries).toBe(n)
+    await expect(withdraw).toBeDisabled()
+    await expect(page.getByRole('alert')).toHaveCount(0) // the old words are gone, so the same ones are announced again
+    answer()
+  }
+  await attempt(1)
+  await expect(second.getByRole('alert')).toHaveText('Le serveur se repose.')
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  how = 'drop'
+  await context.setOffline(true)
+  await attempt(2)
+  await expect(second.getByRole('alert')).toHaveText('Ça n’a pas marché. Réessaie.')
+  await context.setOffline(false)
+  how = 'ok'
+  await attempt(3)
+  await expect(second).toHaveCount(0)
+  await expect(link('premier-lien')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+const CIRCLE = { circle: { hostName: 'Marc',hostChild: 'Noé', familyChild: 'Léa', used: false } }
 test('a visitor opens a circle code: who invites them, nothing more, and a quick account that links at once', async ({ page }) => {
   const stub = await host(page, { 'GET r/banquet-liseron': () => ({ json: CIRCLE }), 'POST r/banquet-liseron/claim': () => ({ status: 201, json: { ok: true } }) }, false)
   await page.goto('/banquet-liseron')

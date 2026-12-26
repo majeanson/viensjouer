@@ -4,10 +4,12 @@ import { api } from '../lib/api'
 import { K } from '../lib/query'
 import { useAuth } from '../lib/auth'
 import { useT } from '../i18n'
+import { useAttempt } from '../lib/attempt'
 import { linkFor, linkLabel } from '../lib/link'
 import { useDeferredRemove } from '../lib/toast'
 import type { Child, Family, SharedCircle } from '../lib/types'
 import { Icon } from './Icon'
+import { Refusal } from './Refusal'
 
 // « Cercles partagés » on Amis (migration 0025): named circles of several families. Each circle is a CLOSED row (its name, one grey line
 // of the children's first names); open, it shows who is in it (first names only), « Inviter une famille » from MY book (a code, the
@@ -81,41 +83,45 @@ function CircleRow({ circle: c, families, onLeave }: { circle: SharedCircle; fam
   const { me } = useAuth()
   const [familyId, setFamilyId] = useState('')
   const [renaming, setRenaming] = useState(false)
-  const [note, setNote] = useState<string | null>(null)
+  // What each control says: 'rename', 'make', or an open code by its id.
+  const act = useAttempt()
   const refresh = () => qc.invalidateQueries({ queryKey: K.sharedCircles })
   const inCircle = new Set(c.members.map((m) => m.familyId).filter(Boolean))
   // My book's families that are not in this circle yet and have no open code for it.
   const pending = new Set(c.invites.map((i) => i.familyId))
   const candidates = families.filter((f) => !inCircle.has(f.id) && !pending.has(f.id))
-  const make = useMutation({
-    mutationFn: (p: { familyId: string; send: boolean }) => api<{ sent: boolean }>('shared-circle-invite', { method: 'POST', body: { circleId: c.id, ...p } }),
-    onSuccess: (r) => {
-      setNote(r.sent ? t.circleInvite.sent : null)
+  const invite = (area: string, p: { familyId: string; send: boolean }) =>
+    act.run(area, async () => {
+      const r = await api<{ sent: boolean }>('shared-circle-invite', { method: 'POST', body: { circleId: c.id, ...p } })
+      if (r.sent) act.say(area, t.circleInvite.sent)
       setFamilyId('')
       void refresh()
-    },
-    onError: (e: Error) => setNote(e.message),
-  })
-  const withdraw = useMutation({
-    mutationFn: (id: string) => api('shared-circle-invite', { method: 'DELETE', body: { id } }),
-    onSuccess: () => void refresh(),
-  })
-  const rename = useMutation({
-    mutationFn: (name: string) => api('shared-circles', { method: 'PATCH', body: { id: c.id, name } }),
-    onSuccess: () => {
+    })
+  // Held until the list is back: a second tap on a code already withdrawn would be refused.
+  const withdraw = (id: string) =>
+    act.run(id, async () => {
+      await api('shared-circle-invite', { method: 'DELETE', body: { id } })
+      await refresh()
+    })
+  const rename = (name: string) =>
+    act.run('rename', async () => {
+      await api('shared-circles', { method: 'PATCH', body: { id: c.id, name } })
       setRenaming(false)
       void refresh()
-    },
-    onError: (e: Error) => setNote(e.message),
-  })
+    })
+  const failed = (area: string) => {
+    const err = act.err(area)
+    return err && <Refusal err={err} />
+  }
   const famOf = (id: string) => families.find((f) => f.id === id)
-  async function share(token: string, f: Family | undefined) {
+  async function share({ id, token }: { id: string; token: string }, f: Family | undefined) {
+    act.clear()
     const text = t.shared.message(f?.parent_name ?? '', me.displayName ?? '', c.name, linkFor(token))
     try {
       if (navigator.share && /iPhone|Android/i.test(navigator.userAgent)) await navigator.share({ text })
       else {
         await navigator.clipboard.writeText(text)
-        setNote(t.encounters.copied)
+        act.say(id, t.encounters.copied)
       }
     } catch {
       /* closed the share sheet */
@@ -148,11 +154,12 @@ function CircleRow({ circle: c, families, onLeave }: { circle: SharedCircle; fam
                     {candidates.map((f) => <option key={f.id} value={f.id}>{f.child_first_name} · {f.parent_name}</option>)}
                   </select>
                 </label>
-                <button className="btn btn--primary btn--small" disabled={!familyId || make.isPending} onClick={() => make.mutate({ familyId, send: false })}><Icon name="heart" />{t.shared.make}</button>
+                <button className="btn btn--primary btn--small" disabled={!familyId || act.busy('make')} onClick={() => void invite('make', { familyId, send: false })}><Icon name="heart" />{t.shared.make}</button>
               </div>
             ) : (
               c.invites.length === 0 && <p className="muted small" style={{ margin: 0 }}>{t.shared.noFamily}</p>
             )}
+            {failed('make')}
             {c.invites.length > 0 && <p className="muted small" style={{ margin: 0 }}>{t.shared.waiting}</p>}
             {c.invites.map((i) => {
               const f = famOf(i.familyId)
@@ -162,21 +169,23 @@ function CircleRow({ circle: c, families, onLeave }: { circle: SharedCircle; fam
                   <strong className="small">{f ? `${f.child_first_name} · ${f.parent_name}` : ''}</strong>
                   <div className="paper" title={t.encounters.paperHint}>{linkLabel(i.token)}</div>
                   <div className="cluster">
-                    {canMail && <button className="btn btn--small btn--primary" disabled={make.isPending} onClick={() => make.mutate({ familyId: i.familyId, send: true })}><Icon name="mail" />{t.encounters.send}</button>}
-                    <button className={`btn btn--small ${canMail ? '' : 'btn--primary'}`} onClick={() => void share(i.token, f)}><Icon name="share" />{t.encounters.byText}</button>
-                    <button className="btn btn--small btn--danger" disabled={withdraw.isPending} onClick={() => withdraw.mutate(i.id)}>{t.circleInvite.withdraw}</button>
+                    {canMail && <button className="btn btn--small btn--primary" disabled={act.busy(i.id)} onClick={() => void invite(i.id, { familyId: i.familyId, send: true })}><Icon name="mail" />{t.encounters.send}</button>}
+                    <button className={`btn btn--small ${canMail ? '' : 'btn--primary'}`} onClick={() => void share(i, f)}><Icon name="share" />{t.encounters.byText}</button>
+                    <button className="btn btn--small btn--danger" disabled={act.busy(i.id)} onClick={() => void withdraw(i.id)}>{t.circleInvite.withdraw}</button>
+                    {failed(i.id)}
                   </div>
+                  {act.note(i.id) && <p className="small" role="status" style={{ margin: 0 }}>{act.note(i.id)}</p>}
                 </div>
               )
             })}
-            {note && <p className="small" role="status" style={{ margin: 0 }}>{note}</p>}
           </div>
         </details>
 
         {renaming ? (
-          <form className="cluster" onSubmit={(e) => { e.preventDefault(); rename.mutate(String(new FormData(e.currentTarget).get('name') ?? '')) }}>
+          <form className="cluster" onSubmit={(e) => { e.preventDefault(); void rename(String(new FormData(e.currentTarget).get('name') ?? '')) }}>
             <label className="field" style={{ margin: 0 }}><span>{t.shared.name}</span><input className="input" name="name" required maxLength={60} defaultValue={c.name} /></label>
-            <button className="btn btn--small btn--primary" disabled={rename.isPending}>{t.shared.save}</button>
+            <button className="btn btn--small btn--primary" disabled={act.busy('rename')}>{t.shared.save}</button>
+            {failed('rename')}
           </form>
         ) : (
           <div className="cluster">

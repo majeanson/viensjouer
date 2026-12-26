@@ -34,6 +34,8 @@
 
 **The signup tab says what it does (2026-12-24):** on the Door it now reads « Créer un compte » / “Create an account” (also in `index.html`'s bare text); the submit button stays « Créer mon compte ». Guard: `newthings.spec.ts`, both languages at 320 px.
 
+**A picture that fails is said (2026-12-26):** a new child or rencontre is still created once and the form closes; `/enfants` or the rencontre's page then shows one alert that the photo or image is missing (for a rencontre it rides in router state as `coverMissed`, beside `autoSend`, and is dropped on arrival so a reload does not repeat it). A refused face removal shows in `AvatarPicker`. Guard: `e2e/faces-board.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

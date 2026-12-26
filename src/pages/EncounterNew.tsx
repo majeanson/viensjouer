@@ -97,18 +97,20 @@ export function EncounterNew() {
   const create = useMutation({
     mutationFn: (body: unknown) => api<{ id: string; ids: string[]; sent?: number; skipped?: number }>('encounters', { method: 'POST', body }),
     onSuccess: async (r) => {
-      // The picture is best effort: the rencontre exists either way, and the host page can add it again.
+      // The rencontre exists whatever happens to the picture: the host page says when it is missing, and can add it again.
+      let coverMissed: 'one' | 'series' | undefined
       if (coverFile) {
         try {
           const blob = await resizeToJpeg(coverFile)
-          await Promise.all(r.ids.map((id) => api(`cover?encounter=${id}`, { method: 'POST', body: blob })))
+          const sent = await Promise.allSettled(r.ids.map((id) => api(`cover?encounter=${id}`, { method: 'POST', body: blob })))
+          if (sent.some((s) => s.status === 'rejected')) throw new Error('cover')
         } catch {
-          /* shown as missing on the host page */
+          coverMissed = r.ids.length > 1 ? 'series' : 'one'
         }
       }
       void qc.invalidateQueries({ queryKey: K.encounters })
       void qc.invalidateQueries({ queryKey: K.calendar })
-      nav(`/rencontres/${r.id}`, { replace: true, state: willMail.current ? { autoSend: true } : undefined })
+      nav(`/rencontres/${r.id}`, { replace: true, state: willMail.current || coverMissed ? { ...(willMail.current ? { autoSend: true } : {}), ...(coverMissed ? { coverMissed } : {}) } : undefined })
     },
     onError: (e) => setErr(e.message),
   })

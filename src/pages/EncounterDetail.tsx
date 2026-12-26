@@ -94,7 +94,14 @@ export function EncounterDetail() {
   const [editing, setEditing] = useState(false)
   const [postponing, setPostponing] = useState(false)
   // Straight from « Envoyer tout de suite » on the new-rencontre form: say what went out.
-  const justSent = (useLocation().state as { autoSend?: boolean } | null) ?? null
+  const { state, pathname, search, hash } = useLocation()
+  const justSent = (state as { autoSend?: boolean; coverMissed?: 'one' | 'series' } | null) ?? null
+  // The same form made the rencontre but its picture did not go up. Kept here (with its id: the page stays mounted from one
+  // rencontre to the next) and taken out of the history entry, which would bring the message back on a reload.
+  const [coverMissed, setCoverMissed] = useState(() => (justSent?.coverMissed ? { id, which: justSent.coverMissed } : null))
+  useEffect(() => {
+    if (justSent?.coverMissed) nav({ pathname, search, hash }, { replace: true, state: justSent.autoSend ? { autoSend: true } : null })
+  }, [justSent, nav, pathname, search, hash])
   const [flash, setFlash] = useState<string | null>(null)
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: K.encounter(id) })
@@ -324,6 +331,8 @@ export function EncounterDetail() {
         </p>
       )}
       {justSent?.autoSend && unsentMail.length > 0 && !editing && <AutoSend to={unsentMail} send={autoSend} />}
+      {/* In a series this page's own picture may be there while another date misses it. */}
+      {coverMissed?.id === id && (coverMissed.which === 'series' || !e.cover) && <Refusal err={coverMissed.which === 'series' ? t.cover.missedSeries : t.cover.missed} />}
       {flash && <div className="notice">{flash}</div>}
       {editing ? (
         <EncounterEdit
@@ -672,7 +681,7 @@ export function EncounterDetail() {
         {failed('confirm')}
         <details className="more">
           <summary>{t.encounters.moreOptions}</summary>
-          <CoverPicture mode="controls" encounterId={e.id} cover={e.cover ?? null} enabled={!!health.data?.photos && e.status !== 'cancelled'} onChanged={refresh} />
+          <CoverPicture mode="controls" encounterId={e.id} cover={e.cover ?? null} enabled={!!health.data?.photos && e.status !== 'cancelled'} onChanged={() => { setCoverMissed(null); refresh() }} />
           <div className="cluster" style={{ marginTop: '0.5rem' }}>
             <Link to={`/rencontres/nouvelle?from=${e.id}`} className="btn"><Icon name="repeat" />{t.form.again}</Link>
             {e.status !== 'cancelled' && e.status !== 'postponed' && <button className="btn" onClick={() => setPostponing(true)}><Icon name="umbrella" />{t.encounters.postpone}</button>}

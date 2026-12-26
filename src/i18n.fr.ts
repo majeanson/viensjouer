@@ -371,7 +371,7 @@ export const FR = {
   thanks: { title: 'Dire merci', hint: 'Un seul message après la rencontre : il apparaît sur la page de chaque famille et part par courriel à celles qui ont dit oui et ont une adresse.', default: 'Merci d’être venus !', send: 'Envoyer le merci', sent: (n: number) => (n ? `Merci envoyé. ${n} courriel${n > 1 ? 's' : ''} parti${n > 1 ? 's' : ''}.` : 'Merci envoyé : il est sur la page des familles.'), done: 'Merci envoyé.' },
   calfeed: { manage: 'Gérer ce lien', title: 'Mon calendrier', hint: 'Un lien à ajouter à Google Agenda, Calendrier Apple ou Outlook : toutes tes rencontres s’y mettent à jour toutes seules.', warn: 'Ce lien montre tes rencontres avec leurs adresses : ne le partage pas.', make: 'Obtenir mon lien', open: 'Ouvrir dans mon calendrier', copy: 'Copier le lien', copied: 'Copié !', rotate: 'Nouveau lien', rotateWarn: 'L’ancien lien cessera de marcher.', confirm: 'Oui, un nouveau lien', off: 'Désactiver', cancel: 'Annuler' },
   install: { title: 'Sur l’écran d’accueil', hint: 'Ouvre Viens jouer comme une appli, sans passer par le navigateur. Rien à télécharger d’un magasin.', button: 'Installer l’appli', offer: 'Tu reviens souvent : garde Viens jouer sur ton écran d’accueil.', later: 'Plus tard', ios: 'Sur iPhone et iPad : touche le bouton Partager de Safari, puis « Sur l’écran d’accueil ». Viens jouer s’ouvre ensuite comme une appli.' },
-  cover: { add: 'Ajouter une image', change: 'Changer l’image', remove: 'Retirer l’image', field: 'Image (facultatif)' },
+  cover: { add: 'Ajouter une image', change: 'Changer l’image', remove: 'Retirer l’image', field: 'Image (facultatif)', missed: 'La rencontre est créée, mais l’image n’est pas partie. Tu peux l’ajouter au bas de cette page, sous « Plus d’options ».', missedSeries: 'Les rencontres sont créées, mais l’image n’est pas partie pour toutes. Tu peux l’ajouter au bas de la page de chacune, sous « Plus d’options ».' },
   form: {
     say: 'Dis-le en une phrase',
     sayExample: 'Parc samedi 10 h avec Léa',
@@ -419,7 +419,7 @@ export const FR = {
     togetherNone: 'Pas encore de rencontre passée avec cette famille.',
   },
   agenda: { birthday: (n: string, y: number) => `Anniversaire de ${n} · ${y} an${y > 1 ? 's' : ''}`, free: 'Je suis libre', invited: (h: string) => `Invité par ${h}` },
-  avatar: { add: 'Ajouter une photo', change: 'Changer la photo', remove: 'Retirer la photo' },
+  avatar: { add: 'Ajouter une photo', change: 'Changer la photo', remove: 'Retirer la photo', missed: 'L’enfant est enregistré, mais pas sa photo. Tu peux la rajouter avec le bouton « Modifier ».' },
   profile: { name: 'Mon prénom', saved: 'Enregistré.', testMail: 'M’envoyer un courriel d’essai', testMailHint: 'Reçois un exemple du courriel que les familles recevront quand tu modifies une rencontre. Il part à ton adresse seulement.', testMailSent: (to: string) => `Courriel envoyé à ${to}.`, notifyAnswers: 'Me prévenir quand une famille répond',
     notifyAnswersHint: 'Un courriel quand une famille dit oui, peut-être ou non, au plus un toutes les dix minutes par famille. Rien d’autre, et tu peux le couper quand tu veux.',
     emails: 'Courriels et rappels',

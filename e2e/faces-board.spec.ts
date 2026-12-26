@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright'
 
 // Faces (a child's, mine), the profile name, the message board on both sides, the phone's bottom tabs,
 // the icons, and the invitation answering first. The API is stubbed like in the other specs.
-import { PNG, fam, now } from './fixtures'
+import { PNG, fam, inv, now } from './fixtures'
 
 type Call = { method: string; path: string; full: string; body: unknown; type: string }
 type Handler = (c: Call, url: URL) => { status?: number; json?: unknown } | undefined
@@ -366,3 +366,149 @@ test('small motion: pages settle in for those who allow motion, and stand still 
     await ctx.close()
   }
 })
+
+// ---- a picture that does not go up is said, and never costs a second child or a second rencontre
+const photo = { name: 'a.png', mimeType: 'image/png', buffer: PNG }
+const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === 'POST' && c.path === path)
+
+for (const refused of [true, false]) {
+  test(`a new child whose photo is ${refused ? 'refused is saved once, and the page says the photo is missing' : 'accepted shows no alert'}`, async ({ page }) => {
+    const kids: unknown[] = []
+    let refuse = refused
+    const calls = await host(page, {
+      'GET children': () => ({ json: { children: [...kids] } }),
+      'POST children': () => {
+        kids.push({ id: 'c9', first_name: 'Alice', birthdate: null, colour: '#f2a03d', position: 0, photo: null })
+        return { status: 201, json: { id: 'c9' } }
+      },
+      'POST avatar': () => (refuse ? { status: 500, json: { error: 'Panne.' } } : { status: 201, json: { photo: 'p9' } }),
+    })
+    await page.goto('/enfants')
+    await page.getByRole('button', { name: 'Ajouter un enfant' }).click()
+    await page.locator('input[type=file]').setInputFiles(photo)
+    await expect(page.locator('.avatarpick .face img')).toBeVisible()
+    await page.getByLabel('Prénom').fill('Alice')
+    await page.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByText('Alice')).toBeVisible()
+    if (refused) {
+      await expect(page.getByRole('alert')).toHaveText('L’enfant est enregistré, mais pas sa photo. Tu peux la rajouter avec le bouton « Modifier ».')
+      // added again from the edit form: the message has nothing left to say
+      refuse = false
+      await page.getByRole('button', { name: 'Modifier' }).click()
+      await page.locator('input[type=file]').setInputFiles(photo)
+      await expect.poll(() => posts(calls, 'avatar').length).toBe(2)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    }
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(posts(calls, 'children')).toHaveLength(1)
+  })
+}
+
+// The new-rencontre form with a cover, sent. `cover` answers each upload; `ids` is what the server made.
+async function propose(page: Page, ids: string[], cover: Handler) {
+  let stored: string | null = null
+  const calls = await host(
+    page,
+    {
+      'GET families': () => ({ json: { families: [fam('f1', 'Léa', 'Julie', { email: 'j@example.com' })] } }),
+      'GET encounters': (_c, url) => {
+        if (!url.searchParams.get('id')) return undefined
+        const d = detail([])
+        return { json: { ...d, encounter: { ...d.encounter, cover: stored }, invitations: [inv('i1', 'f1', 'Léa', 'Julie', null, { email: 'j@example.com' })] } }
+      },
+      'POST encounters': () => ({ status: 201, json: { id: ids[0], ids } }),
+      'POST cover': (c, url) => {
+        const answer = cover(c, url)
+        if ((answer?.status ?? 200) < 300 && url.searchParams.get('encounter') === ids[0]) stored = 'cv1'
+        return answer
+      },
+    },
+    { me: { mail: true } },
+  )
+  await page.route('**/api/cover/**', (r) => r.fulfill({ body: PNG, contentType: 'image/png' }))
+  await page.goto('/rencontres/nouvelle')
+  await page.getByRole('checkbox', { name: /Léa/ }).check()
+  await page.getByText('Plus d’options', { exact: true }).click()
+  await page.getByLabel('Image (facultatif)').setInputFiles(photo)
+  await page.getByRole('button', { name: 'Inviter', exact: true }).click()
+  await expect(page).toHaveURL(/\/rencontres\/e1$/)
+  await expect(page.getByRole('heading', { name: 'Au parc', level: 1 })).toBeVisible()
+  // the links still leave by themselves, picture or not
+  await expect(page.locator('.toast')).toContainText('Les liens partent à 1 famille.')
+  return calls
+}
+
+test('a new rencontre whose picture is refused is created once, and its page says so until a picture is added', async ({ page }) => {
+  let refuse = true
+  const calls = await propose(page, ['e1'], () => (refuse ? { status: 500, json: { error: 'Panne.' } } : { status: 201, json: { cover: 'cv1' } }))
+  await expect(page.getByRole('alert')).toHaveText('La rencontre est créée, mais l’image n’est pas partie. Tu peux l’ajouter au bas de cette page, sous « Plus d’options ».')
+  refuse = false
+  await page.locator('.endactions summary').click()
+  await page.locator('.endactions input[type=file]').setInputFiles(photo)
+  await expect(page.locator('img.cover')).toHaveCount(1)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  // the email went out once, by itself
+  await expect.poll(() => posts(calls, 'invitations').length, { timeout: 10_000 }).toBe(1)
+  expect(posts(calls, 'encounters')).toHaveLength(1)
+})
+
+test('the missing picture is not said again after a reload', async ({ page }) => {
+  await propose(page, ['e1'], () => ({ status: 500, json: { error: 'Panne.' } }))
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Au parc', level: 1 })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('in a series, one refused picture among several is enough to say it', async ({ page }) => {
+  const calls = await propose(page, ['e1', 'e2', 'e3'], (_c, url) => (url.searchParams.get('encounter') === 'e2' ? { status: 500, json: { error: 'Panne.' } } : { status: 201, json: { cover: 'cv1' } }))
+  await expect(page.getByRole('alert')).toHaveText('Les rencontres sont créées, mais l’image n’est pas partie pour toutes. Tu peux l’ajouter au bas de la page de chacune, sous « Plus d’options ».')
+  expect(posts(calls, 'cover')).toHaveLength(3)
+  expect(posts(calls, 'encounters')).toHaveLength(1)
+})
+
+test('a new rencontre whose picture goes up shows it, and no alert', async ({ page }) => {
+  const calls = await propose(page, ['e1'], () => ({ status: 201, json: { cover: 'cv1' } }))
+  await expect(page.locator('img.cover')).toHaveCount(1)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(posts(calls, 'encounters')).toHaveLength(1)
+})
+
+for (const [whose, path] of [['a child’s', '/enfants'], ['my', '/compte']] as const) {
+  test(`removing ${whose} face: a refusal is said beside it, the face stays, and a new try clears it`, async ({ page }) => {
+    const crashes: string[] = []
+    page.on('pageerror', (e) => crashes.push(e.message)) // an unhandled rejection lands here
+    await host(page, {}, { me: { photo: 'me1' } })
+    // refused, then no answer at all, then a yes that is held back
+    let tries = 0
+    let release = () => {}
+    const held = new Promise<void>((ok) => { release = ok })
+    await page.route('**/api/avatar', async (r) => {
+      tries++
+      if (tries === 1) return r.fulfill({ status: 500, json: { error: 'Panne.' } })
+      if (tries === 2) return r.abort()
+      await held
+      return r.fulfill({ json: { ok: true } })
+    })
+    await page.goto(path)
+    if (path === '/enfants') await page.getByRole('button', { name: 'Modifier' }).click()
+    const picker = page.locator('.avatarpick')
+    const remove = picker.getByRole('button', { name: 'Retirer la photo' })
+    await remove.click()
+    await expect(picker.getByRole('alert')).toHaveText('Panne.')
+    await expect(picker.locator('.face img')).toBeVisible()
+    await remove.click()
+    await expect(picker.getByRole('alert')).toHaveText('Ça n’a pas marché. Réessaie.')
+    await expect(picker.locator('.face img')).toBeVisible()
+    await remove.click()
+    await expect(picker.getByRole('alert')).toHaveCount(0)
+    await expect(remove).toBeDisabled() // a second tap has nothing to press while it runs
+    release()
+    await expect(remove).toBeEnabled()
+    await expect(picker.getByRole('alert')).toHaveCount(0)
+    expect(tries).toBe(3)
+    expect(crashes).toEqual([])
+  })
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useT } from '../i18n'
+import { ApiError } from '../lib/api'
 import { resizeToSquare } from '../lib/photo'
 import { Face } from './Face'
 import { Icon } from './Icon'
@@ -51,10 +52,27 @@ export function AvatarPicker({
         onPick?.(blob)
       }
     } catch (e) {
-      setErr(e instanceof Error && e.message && !['canvas', 'encode'].includes(e.message) && !/decode|source/i.test(e.message) ? e.message : t.souvenirs.failed)
+      // The server's own sentence, or ours: neither the browser's « Failed to fetch » nor a decoding error is for a parent.
+      setErr(e instanceof ApiError ? e.message : t.souvenirs.failed)
     } finally {
       setBusy(false)
       if (input.current) input.current.value = ''
+    }
+  }
+  async function remove() {
+    setErr(null)
+    if (preview) {
+      setPreview(null)
+      onPick?.(null)
+      return
+    }
+    setBusy(true)
+    try {
+      await onRemove?.()
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : t.common.error)
+    } finally {
+      setBusy(false)
     }
   }
   const shown = preview ?? src ?? null
@@ -76,7 +94,7 @@ export function AvatarPicker({
           <input ref={input} type="file" accept="image/*" hidden onChange={(e) => void pick(e.target.files)} aria-label={label} />
           <div className="cluster">
             {shown && (
-              <button type="button" className="btn btn--small btn--icon" aria-label={t.avatar.remove} title={t.avatar.remove} onClick={() => { if (preview) { setPreview(null); onPick?.(null) } else void onRemove?.() }}>
+              <button type="button" className="btn btn--small btn--icon" aria-label={t.avatar.remove} title={t.avatar.remove} disabled={busy} onClick={() => void remove()}>
                 <Icon name="trash" />
               </button>
             )}

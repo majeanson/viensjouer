@@ -373,7 +373,7 @@ export const EN: Core = {
   thanks: { title: 'Say thank you', hint: 'One message after the get-together: it shows on every family’s page and goes by email to the families who said yes and have an address.', default: 'Thank you for coming!', send: 'Send the thank-you', sent: (n: number) => (n ? `Thank-you sent. ${n} email${n > 1 ? 's' : ''} sent.` : 'Thank-you sent: it is on the families’ page.'), done: 'Thank-you sent.' },
   calfeed: { manage: 'Manage this link', title: 'My calendar', hint: 'A link to add to Google Calendar, Apple Calendar or Outlook: all your get-togethers keep themselves up to date there.', warn: 'This link shows your get-togethers with their addresses: do not share it.', make: 'Get my link', open: 'Open in my calendar', copy: 'Copy the link', copied: 'Copied!', rotate: 'New link', rotateWarn: 'The old link will stop working.', confirm: 'Yes, a new link', off: 'Turn off', cancel: 'Cancel' },
   install: { title: 'On your home screen', hint: 'Open Viens jouer like an app, without the browser. Nothing to download from a store.', button: 'Install the app', offer: 'You come back often: keep Viens jouer on your home screen.', later: 'Later', ios: 'On iPhone and iPad: tap Safari’s Share button, then “Add to Home Screen”. Viens jouer then opens like an app.' },
-  cover: { add: 'Add a picture', change: 'Change the picture', remove: 'Remove the picture', field: 'Picture (optional)' },
+  cover: { add: 'Add a picture', change: 'Change the picture', remove: 'Remove the picture', field: 'Picture (optional)', missed: 'The get-together is created, but the picture was not sent. You can add it at the bottom of this page, under “More options”.', missedSeries: 'The get-togethers are created, but the picture was not sent for all of them. You can add it at the bottom of each one’s page, under “More options”.' },
   form: {
     say: 'Say it in one sentence',
     sayExample: 'Park Saturday 10am with Léa',
@@ -421,7 +421,7 @@ export const EN: Core = {
     togetherNone: 'No past get-together with this family yet.',
   },
   agenda: { birthday: (n: string, y: number) => `${n}’s birthday · ${y} year${y > 1 ? 's' : ''}`, free: 'I am free', invited: (h: string) => `Invited by ${h}` },
-  avatar: { add: 'Add a photo', change: 'Change the photo', remove: 'Remove the photo' },
+  avatar: { add: 'Add a photo', change: 'Change the photo', remove: 'Remove the photo', missed: 'The child is saved, but not the photo. You can add it again with the “Edit” button.' },
   profile: { name: 'My first name', saved: 'Saved.', testMail: 'Email me a test', testMailHint: 'Get a sample of the email the families receive when you edit a get-together. It goes to your own address only.', testMailSent: (to: string) => `Email sent to ${to}.`, notifyAnswers: 'Tell me when a family answers',
     notifyAnswersHint: 'One email when a family says yes, maybe or no, at most one every ten minutes per family. Nothing else, and you can turn it off any time.',
     emails: 'Emails and reminders',

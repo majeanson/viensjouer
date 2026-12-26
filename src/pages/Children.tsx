@@ -18,6 +18,7 @@ import { Sheet } from '../components/Sheet'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
 import { PageHead } from '../components/PageHead'
+import { Refusal } from '../components/Refusal'
 import { PALETTE } from '../lib/palette'
 
 // The same six colours the server hands out in turn (functions/api/children.ts).
@@ -39,11 +40,13 @@ export function Children({ embedded = false }: { embedded?: boolean }) {
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => api<{ id?: string }>('children', { method: body.id ? 'PATCH' : 'POST', body }),
     onSuccess: async (r, body) => {
-      // A face picked while adding goes up once the child exists (best effort: it can be added again).
-      if (!body.id && pending && r?.id) await api(`avatar?kind=child&id=${r.id}`, { method: 'POST', body: pending }).catch(() => {})
+      // A face picked while adding goes up once the child exists. If it fails, the sheet closes all the same (the child IS saved,
+      // a second « Enregistrer » would make a twin) and the page says the photo is missing.
+      let missed = false
+      if (!body.id && pending && r?.id) await api(`avatar?kind=child&id=${r.id}`, { method: 'POST', body: pending }).catch(() => { missed = true })
       setPending(null)
       setEditing(null)
-      setErr(null)
+      setErr(missed ? t.avatar.missed : null)
       void invalidate()
     },
     onMutate: () => setErr(null),
@@ -75,7 +78,10 @@ export function Children({ embedded = false }: { embedded?: boolean }) {
     save.mutate(bodyOf(e.currentTarget))
   }
 
-  const removeKid = (c: Child) => rm.remove(c.id, t.undo.removed, async () => { await api('children', { method: 'DELETE', body: { id: c.id } }); void invalidate() })
+  const removeKid = (c: Child) => {
+    setErr(null)
+    rm.remove(c.id, t.undo.removed, async () => { await api('children', { method: 'DELETE', body: { id: c.id } }); void invalidate() })
+  }
   const kids = rm.visible(q.data?.children ?? [])
   return (
     <>
@@ -85,7 +91,7 @@ export function Children({ embedded = false }: { embedded?: boolean }) {
           <button type="button" className="btn btn--small btn--icon" aria-label={t.children.add} title={t.children.add} onClick={() => { setPending(null); setEditing('new') }}><Icon name="plus" /></button>
         </div>
       ) : <PageHead title={t.children.title} action={!editing && <button type="button" className="btn btn--primary btn--small" onClick={() => { setPending(null); setEditing('new') }}><Icon name="plus" />{t.children.add}</button>} />}
-      {err && <div className="notice notice--err" role="alert">{err}</div>}
+      {err && <Refusal err={err} />}
       {q.isLoading && <Loading />}
       {q.isError && !q.data && <QueryError error={q.error} onRetry={() => void q.refetch()} />}
       {q.data && kids.length === 0 && !editing && <EmptyState>{t.children.empty}</EmptyState>}
@@ -112,7 +118,7 @@ export function Children({ embedded = false }: { embedded?: boolean }) {
             enabled={!!health.data?.photos}
             label={t.avatar.add}
             onPick={cur ? undefined : setPending}
-            onUpload={cur ? async (blob) => { await api(`avatar?kind=child&id=${cur.id}`, { method: 'POST', body: blob }); await invalidate() } : undefined}
+            onUpload={cur ? async (blob) => { await api(`avatar?kind=child&id=${cur.id}`, { method: 'POST', body: blob }); setErr(null); await invalidate() } : undefined}
             onRemove={cur ? async () => { await api('avatar', { method: 'DELETE', body: { kind: 'child', id: cur.id } }); await invalidate() } : undefined}
           />
           <label className="field"><span><Icon name="smile" />{t.children.firstName}</span><input className="input" name="firstName" required maxLength={40} defaultValue={cur?.first_name} /></label>

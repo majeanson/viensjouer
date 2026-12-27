@@ -222,3 +222,144 @@ test('/rejoindre answered 404 says the link is dead, with no retry', async ({ pa
   await expect(page.getByText(DEAD_LINK)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Réessayer' })).toHaveCount(0)
 })
+
+// ---- the bell and the account cards ----------------------------------------------------------------------------------
+const NOTHING_NEW = 'Rien de nouveau pour l’instant.'
+const note = { id: 'n1', kind: 'invite', title: 'Julie t’invite au parc', body: null, url: '/rencontres/e1', created_at: Math.floor(Date.now() / 1000) - 600, read_at: null }
+const bell = (page: Page) => page.getByRole('button', { name: /^Notifications/ })
+const panel = (page: Page) => page.locator('#bell-panel')
+// The panel is inside the screen and nothing in it is cut off or scrolls sideways.
+async function fits(page: Page) {
+  const box = (await panel(page).boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(await panel(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+}
+
+test('the bell with its read failing: silent while closed, an error and not « nothing new » once open, and the retry brings the list (320 px)', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const down = new Set(['notifications'])
+  const reads = await stub(page, down, { notifications: { notifications: [note] } })
+  await page.goto('/rencontres')
+  await expect.poll(() => reads.filter((p) => p === 'notifications').length).toBe(2) // the read and its one automatic retry
+  await expect(page.getByText('Glissades')).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+  await bell(page).click()
+  await expect(panel(page).getByRole('button', { name: 'Réessayer' })).toBeVisible()
+  await expect(alert(page)).toHaveCount(1)
+  await expect(page.getByText(NOTHING_NEW)).toHaveCount(0)
+  await fits(page)
+  down.clear()
+  await retry(page).click()
+  await expect(panel(page).getByText('Julie t’invite au parc')).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('the bell still loading says so, and « nothing new » only once the server answered an empty list', async ({ page }) => {
+  await stub(page, new Set())
+  let answer = () => {}
+  const held = new Promise<void>((ok) => { answer = ok })
+  await page.route('**/api/notifications?*', async (r) => { await held; return r.fulfill({ json: { notifications: [] } }) })
+  await page.goto('/rencontres')
+  await bell(page).click()
+  await expect(panel(page).getByText('Chargement…')).toBeVisible()
+  await expect(page.getByText(NOTHING_NEW)).toHaveCount(0)
+  answer()
+  await expect(panel(page).getByText(NOTHING_NEW)).toBeVisible()
+  await expect(panel(page).getByText('Chargement…')).toHaveCount(0)
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('a bell refresh that fails over an older list keeps the list and says nothing', async ({ page }) => {
+  await page.clock.install()
+  const down = new Set<string>()
+  const reads = await stub(page, down, { notifications: { notifications: [note] } })
+  await page.goto('/rencontres')
+  await bell(page).click()
+  await expect(panel(page).getByText('Julie t’invite au parc')).toBeVisible()
+  down.add('notifications')
+  reads.length = 0
+  const asked = () => reads.filter((p) => p === 'notifications').length
+  await page.clock.fastForward(61_000) // its own refresh, once a minute
+  await expect.poll(async () => { await page.clock.runFor(500); return asked() }).toBe(2)
+  await page.clock.runFor(1_000)
+  await expect(panel(page).getByText('Julie t’invite au parc')).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('« Tout marquer comme lu » refused or offline says so by the button, which is off while it runs (320 px)', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const seen = { notifications: [note] as unknown[] }
+  await stub(page, new Set(), { notifications: seen })
+  let answer = (_status: number) => {}
+  await page.route('**/api/notifications', async (r) => {
+    const status = await new Promise<number>((ok) => { answer = ok })
+    return r.fulfill({ status, json: status === 200 ? { ok: true } : { error: 'Un instant, puis réessaie.' } })
+  })
+  await page.goto('/rencontres')
+  await bell(page).click()
+  const all = panel(page).getByRole('button', { name: 'Tout marquer comme lu' })
+  await all.click()
+  await expect(all).toBeDisabled()
+  answer(429)
+  await expect(panel(page).getByRole('alert')).toHaveText('Un instant, puis réessaie.')
+  await expect(panel(page).getByRole('alert')).toBeInViewport()
+  await expect(all).toBeEnabled()
+  await fits(page)
+  // Closed and opened again, a refusal already read is not repeated.
+  await bell(page).click()
+  await bell(page).click()
+  await expect(all).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+  // No network: refused at once, in our own words. (Dropped here, because a stubbed route answers even when offline.)
+  await page.route('**/api/notifications', (r) => r.abort('internetdisconnected'), { times: 1 })
+  await context.setOffline(true)
+  await all.click()
+  await expect(panel(page).getByRole('alert')).toHaveText('Ça n’a pas marché. Réessaie.')
+  await context.setOffline(false)
+  await all.click()
+  await expect(all).toBeDisabled()
+  seen.notifications = [{ ...note, read_at: note.created_at + 60 }]
+  answer(200)
+  await expect(all).toHaveCount(0)
+  await expect(panel(page).getByText('Déjà lu')).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+})
+
+const PUSH_OFF = 'Pas encore branchées sur téléphone. Tout reste dans la cloche, en haut.'
+
+test('the notifications card with health failing never says the phone is not set up; the retry gets the real answer', async ({ page }) => {
+  const down = new Set(['health'])
+  await stub(page, down)
+  await page.goto('/compte?tab=notifications')
+  await expect(retry(page)).toBeVisible()
+  await expect(alert(page)).toHaveCount(1)
+  await expect(page.getByText(PUSH_OFF)).toHaveCount(0)
+  down.clear()
+  await retry(page).click()
+  await expect(page.getByText(PUSH_OFF)).toBeVisible() // this server really has no push key
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('« Mon calendrier » with its read failing keeps its card and title, and the retry brings the link button', async ({ page }) => {
+  const down = new Set(['cal-link'])
+  await stub(page, down, { 'cal-link': { token: null } })
+  await page.goto('/compte?tab=calendar')
+  const card = page.locator('.card', { has: page.getByRole('heading', { name: 'Mon calendrier' }) })
+  await expect(card.getByRole('button', { name: 'Réessayer' })).toBeVisible()
+  await expect(alert(page)).toHaveCount(1)
+  await expect(card.getByRole('button', { name: 'Obtenir mon lien' })).toHaveCount(0) // unknown, so not offered
+  down.clear()
+  await retry(page).click()
+  await expect(card.getByRole('button', { name: 'Obtenir mon lien' })).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('a trial has no « Mon calendrier » card, and never asks for the link', async ({ page }) => {
+  const reads = await stub(page, new Set(['cal-link']), { 'auth/me': { signedIn: true, email: null, displayName: 'Marc', household: { id: 'h', name: 'Les Jeanson', tz: 'America/Toronto' }, mail: false, demo: true } })
+  await page.goto('/compte?tab=calendar')
+  await expect(page.locator('h1').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Mon calendrier' })).toHaveCount(0)
+  expect(reads).not.toContain('cal-link')
+})

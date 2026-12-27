@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { useAttempt } from '../lib/attempt'
 import { K } from '../lib/query'
 import { useLang, useT } from '../i18n'
 import { ago } from '../lib/format'
 import { Icon } from './Icon'
+import { QueryError } from './QueryError'
+import { Refusal } from './Refusal'
 
 const plain = { color: 'inherit', textDecoration: 'none' } as const
 const listStyle = { listStyle: 'none', margin: '0.5rem 0 0', padding: 0 } as const
@@ -31,10 +34,15 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const q = useQuery({ queryKey: K.notificationsAll, queryFn: () => api<{ notifications: Note[] }>('notifications?all=1'), refetchInterval: 60_000 })
-  const read = useMutation({
-    mutationFn: (b: { id?: string; readAll?: boolean }) => api('notifications', { method: 'POST', body: b }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: K.notifications }),
+  const refresh = () => void qc.invalidateQueries({ queryKey: K.notifications })
+  // One item, read by opening it: quiet if it fails, the parent is already on their way to that page.
+  const read = useMutation({ mutationFn: (id: string) => api('notifications', { method: 'POST', body: { id } }), onSuccess: refresh })
+  const all = useAttempt()
+  const readAll = () => all.run('all', async () => {
+    await api('notifications', { method: 'POST', body: { readAll: true } })
+    refresh()
   })
+  const allErr = all.err('all')
 
   // Closes on Escape and on a tap anywhere else.
   useEffect(() => {
@@ -46,6 +54,7 @@ export function NotificationBell() {
     return () => {
       document.removeEventListener('pointerdown', away)
       document.removeEventListener('keydown', esc)
+      all.clear() // a refusal already seen is not said again the next time it opens
     }
   }, [open])
 
@@ -62,7 +71,7 @@ export function NotificationBell() {
     )
     return (
       <li key={n.id} className={`linkrow ${n.read_at ? '' : 'bell--new'}`}>
-        {n.url ? <Link to={n.url} style={plain} onClick={() => { setOpen(false); if (!n.read_at) read.mutate({ id: n.id }) }}>{head}</Link> : <span>{head}</span>}
+        {n.url ? <Link to={n.url} style={plain} onClick={() => { setOpen(false); if (!n.read_at) read.mutate(n.id) }}>{head}</Link> : <span>{head}</span>}
         {n.body && <p className="muted small" style={{ margin: 0 }}>{n.body}</p>}
       </li>
     )
@@ -78,9 +87,12 @@ export function NotificationBell() {
         <section id="bell-panel" className="bell__panel" aria-label={t.notif.title}>
           <div className="row">
             <h2 style={{ margin: 0 }}>{t.notif.title}</h2>
-            {fresh.length > 0 && <button type="button" className="btn btn--small" onClick={() => read.mutate({ readAll: true })}>{t.notif.readAll}</button>}
+            {fresh.length > 0 && <button type="button" className="btn btn--small" disabled={all.busy('all')} onClick={() => void readAll()}>{t.notif.readAll}</button>}
           </div>
-          {items.length === 0 && <p className="muted">{t.notif.none}</p>}
+          {fresh.length > 0 && allErr && <Refusal err={allErr} />}
+          {/* No data yet: a read that failed, or that waits for the network, is not « nothing new ». */}
+          {!q.data && (q.isError || q.isPaused ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <p className="muted" role="status">{t.common.loading}</p>)}
+          {q.data && items.length === 0 && <p className="muted">{t.notif.none}</p>}
           {fresh.length > 0 && <ul className="list" style={listStyle} aria-label={t.notif.newTitle}>{fresh.map(row)}</ul>}
           {before.length > 0 && (
             <>

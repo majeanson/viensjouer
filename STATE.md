@@ -38,6 +38,8 @@
 
 **No browser English on the account forms (2026-12-27):** sign in, sign up, the trial, `/oubli`, `/reinitialiser`, `/garder`, `/rejoindre` and « Créer un cercle » go through `lib/attempt.ts`: the server's sentence, or `common.error` when it never answered (not `common.offline`, which reads as if the send were queued). Guard: `e2e/form-refusals.spec.ts`, `shared.spec.ts`.
 
+**The bell and two account cards tell a failed read from « nothing » (2026-12-27):** the open bell panel, the phone-notifications card and « Mon calendrier » show `QueryError` with « Réessayer » when they have no data (a read waiting for the network counts), and `notif.none` / `notif.off` only on a real answer; « Tout marquer comme lu » goes through `lib/attempt.ts` and says its refusal under the button. Guard: `e2e/failed-reads.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

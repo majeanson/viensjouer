@@ -6,6 +6,7 @@ import { useT } from '../i18n'
 import { useInstall } from '../lib/install'
 import { disablePush, enablePush, isSubscribed, pushPermission, pushSupported } from '../lib/push'
 import { Icon } from './Icon'
+import { QueryError } from './QueryError'
 
 // Compte, « Notifications »: what you are told and where, in plain words, with the one switch for THIS device. The in-app list
 // (the bell in the header) needs no permission and is always there; the phone notification is the optional extra.
@@ -48,7 +49,9 @@ export function NotificationsCard() {
 
   const key = health.data?.push
   let device: React.ReactNode
-  if (!key) device = <p className="muted small">{t.notif.off}</p>
+  // « Not set up » only when the server said so: an unread answer is a failure (or a wait for the network), not a no.
+  if (!health.data) device = health.isError || health.isPaused ? <QueryError error={health.error} onRetry={() => void health.refetch()} /> : <p className="muted small" role="status">{t.common.loading}</p>
+  else if (!key) device = <p className="muted small">{t.notif.off}</p>
   else if (inst.ios && !inst.installed && !pushSupported()) device = <p className="small">{t.notif.iosFirst}</p>
   else if (!pushSupported()) device = <p className="muted small">{t.notif.unsupported}</p>
   else if (perm === 'denied') device = <p className="small">{t.notif.denied}</p>

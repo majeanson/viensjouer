@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { K } from '../lib/query'
 import { useAuth } from '../lib/auth'
@@ -22,18 +22,16 @@ export function SharedCircles({ families }: { families: Family[] }) {
   const kids = useQuery({ queryKey: K.children, queryFn: () => api<{ children: Child[] }>('children') })
   const rm = useDeferredRemove()
   const [starting, setStarting] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
+  const act = useAttempt()
+  const err = act.err('start')
   const refresh = () => qc.invalidateQueries({ queryKey: K.sharedCircles })
   const children = kids.data?.children ?? []
-  const start = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api('shared-circles', { method: 'POST', body }),
-    onSuccess: () => {
+  const start = (body: Record<string, unknown>) =>
+    act.run('start', async () => {
+      await api('shared-circles', { method: 'POST', body })
       setStarting(false)
-      setErr(null)
       void refresh()
-    },
-    onError: (e: Error) => setErr(e.message),
-  })
+    })
   const circles = rm.visible(q.data?.circles ?? [])
   const leave = (c: SharedCircle) => rm.remove(c.id, t.shared.left, async () => { await api('shared-circles', { method: 'DELETE', body: { id: c.id } }); void refresh(); void qc.invalidateQueries({ queryKey: K.calendar }) })
 
@@ -51,7 +49,7 @@ export function SharedCircles({ families }: { families: Family[] }) {
           onSubmit={(e) => {
             e.preventDefault()
             const f = new FormData(e.currentTarget)
-            start.mutate({ name: f.get('name'), ...(f.get('childId') ? { childId: f.get('childId') } : {}) })
+            void start({ name: f.get('name'), ...(f.get('childId') ? { childId: f.get('childId') } : {}) })
           }}
         >
           <label className="field"><span><Icon name="tag" />{t.shared.name}</span><input className="input" name="name" required maxLength={60} placeholder={t.shared.namePlaceholder} /></label>
@@ -64,14 +62,14 @@ export function SharedCircles({ families }: { families: Family[] }) {
               </select>
             </label>
           )}
-          {err && <div className="notice notice--err" role="alert">{err}</div>}
+          {err && <Refusal err={err} />}
           <div className="cluster">
-            <button className="btn btn--primary" disabled={start.isPending}><Icon name="plus" />{t.shared.start}</button>
+            <button className="btn btn--primary" disabled={act.busy('start')}><Icon name="plus" />{t.shared.start}</button>
             <button type="button" className="btn" onClick={() => setStarting(false)}>{t.encounters.back}</button>
           </div>
         </form>
       ) : (
-        <button type="button" className="btn btn--small" style={{ marginTop: '0.75rem' }} onClick={() => setStarting(true)}><Icon name="plus" />{t.shared.start}</button>
+        <button type="button" className="btn btn--small" style={{ marginTop: '0.75rem' }} onClick={() => { act.clear(); setStarting(true) }}><Icon name="plus" />{t.shared.start}</button>
       )}
     </section>
   )

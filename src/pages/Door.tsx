@@ -3,10 +3,12 @@ import { ValidForm } from '../components/ValidForm'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { useAttempt } from '../lib/attempt'
 import { useAuth } from '../lib/auth'
 import { useT } from '../i18n'
 import { Header } from '../components/Header'
 import { Icon } from '../components/Icon'
+import { Refusal } from '../components/Refusal'
 import { Turnstile } from '../components/Turnstile'
 import { Credit } from '../components/Credit'
 import { CardCode } from '../components/CardCode'
@@ -34,8 +36,9 @@ export function Door() {
   // rencontre it was asked for, so it starts on Rencontres.
   const dest = useRef(back ?? '/rencontres')
   const [mode, setMode] = useState<'login' | 'signup'>('login')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
+  const act = useAttempt()
+  const err = act.err('send')
+  const busy = act.busy('send')
   const health = useQuery({ queryKey: ['health'], queryFn: () => api<{ invite: boolean; mail: boolean; turnstile?: string | null }>('health'), staleTime: 60_000 })
 
   useEffect(() => {
@@ -45,18 +48,12 @@ export function Door() {
   const [tsTries, setTsTries] = useState(0)
   async function go(path: string, body?: unknown) {
     dest.current = path === 'auth/login' ? (back ?? '/rencontres') : '/rencontres'
-    setBusy(true)
-    setErr(null)
-    try {
+    await act.run('send', async () => {
       await api(path, { method: 'POST', body })
       await refresh()
       nav(dest.current, { replace: true })
-    } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : t.common.error)
-    } finally {
-      setBusy(false)
-      setTsTries((n) => n + 1) // a token works once: ask for a fresh one whatever happened
-    }
+    })
+    setTsTries((n) => n + 1) // a token works once: ask for a fresh one whatever happened
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -84,7 +81,7 @@ export function Door() {
         <label className="field"><span><Icon name="lock" />{t.auth.password}</span><input className="input" name="password" type="password" required minLength={8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
         {mode === 'signup' && health.data?.turnstile && <Turnstile siteKey={health.data.turnstile} action="signup" resetKey={tsTries} />}
         {mode === 'signup' && health.data?.invite && <label className="field"><span>{t.auth.invite}</span><input className="input" name="invite" required /></label>}
-        {err && <div className="notice notice--err" role="alert">{err}</div>}
+        {err && <Refusal err={err} />}
         <button className="btn btn--primary btn--big" disabled={busy}>{busy ? t.auth.working : mode === 'login' ? t.auth.submitLogin : t.auth.submitSignup}</button>
         {mode === 'login' && health.data?.mail && <p className="small" style={{ margin: '0.75rem 0 0' }}><Link to="/oubli">{t.auth.forgot}</Link></p>}
       </ValidForm>

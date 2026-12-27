@@ -1,13 +1,15 @@
-import { useState, type FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import { ValidForm } from '../components/ValidForm'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api, isStatus } from '../lib/api'
+import { useAttempt } from '../lib/attempt'
 import { useAuth } from '../lib/auth'
 import { useT } from '../i18n'
 import { Header } from '../components/Header'
 import { Icon } from '../components/Icon'
 import { QueryError } from '../components/QueryError'
+import { Refusal } from '../components/Refusal'
 
 // /rejoindre?t=<token> — the other parent redeems their invitation: own name, email and
 // password, added to the inviting household, signed in on the spot.
@@ -18,21 +20,17 @@ export function Join() {
   const [params] = useSearchParams()
   const token = params.get('t') ?? ''
   const q = useQuery({ queryKey: ['join', token], queryFn: () => api<{ household: string; inviter: string | null }>(`join?t=${encodeURIComponent(token)}`), retry: false, enabled: !!token })
-  const [err, setErr] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  async function submit(e: FormEvent<HTMLFormElement>) {
+  const act = useAttempt()
+  const err = act.err('send')
+  const busy = act.busy('send')
+  function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setBusy(true)
-    setErr(null)
-    try {
-      await api('join', { method: 'POST', body: { token, ...Object.fromEntries(new FormData(e.currentTarget).entries()) } })
+    const body = { token, ...Object.fromEntries(new FormData(e.currentTarget).entries()) }
+    void act.run('send', async () => {
+      await api('join', { method: 'POST', body })
       await refresh()
       nav('/rencontres', { replace: true })
-    } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : t.common.error)
-    } finally {
-      setBusy(false)
-    }
+    })
   }
   return (
     <div className="shell">
@@ -51,7 +49,7 @@ export function Join() {
             <label className="field"><span><Icon name="user" />{t.auth.displayName}</span><input className="input" name="displayName" required maxLength={60} autoComplete="given-name" /></label>
             <label className="field"><span><Icon name="mail" />{t.auth.email}</span><input className="input" name="email" type="email" required autoComplete="email" /></label>
             <label className="field"><span><Icon name="lock" />{t.auth.password}</span><input className="input" name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
-            {err && <div className="notice notice--err" role="alert">{err}</div>}
+            {err && <Refusal err={err} />}
             <button className="btn btn--primary btn--big" disabled={busy}>{busy ? t.auth.working : t.parent.joinSend}</button>
           </ValidForm>
         </>

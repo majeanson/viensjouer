@@ -179,6 +179,45 @@ test('with the phone offline, a rename fails at once in our words instead of lea
   expect(tries).toBe(1)
 })
 
+test('« Créer un cercle » offline fails at once in our words; the name stays, the button waits, and an old error never comes back', async ({ page, context }) => {
+  let tries = 0
+  let answer = () => {}
+  await host(page)
+  await page.route('**/api/shared-circles', async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    if (++tries <= 2) return r.abort('internetdisconnected')
+    await new Promise<void>((ok) => { answer = ok })
+    return r.fulfill({ status: 201, json: { id: 's2' } })
+  })
+  await page.goto('/amis')
+  const start = page.getByRole('button', { name: 'Créer un cercle' })
+  const name = page.getByLabel('Nom du cercle')
+  const form = page.locator('form.card', { hasText: 'Nom du cercle' })
+  await start.click()
+  await name.fill('La garderie')
+  await context.setOffline(true)
+  await start.click()
+  await expect(form.getByRole('alert')).toHaveText(OURS)
+  expect(tries).toBe(1)
+  await expect(name).toHaveValue('La garderie')
+  // Closed and opened again: the old words are gone.
+  await form.locator('button[type=button]').click()
+  await start.click()
+  await expect(name).toBeVisible()
+  await expect(form.getByRole('alert')).toHaveCount(0)
+  await name.fill('La ruelle')
+  await start.click()
+  await expect(form.getByRole('alert')).toHaveText(OURS)
+  await context.setOffline(false)
+  await expect(name).toHaveValue('La ruelle')
+  await start.click()
+  await expect(start).toBeDisabled()
+  await expect(form.getByRole('alert')).toHaveCount(0)
+  answer()
+  await expect(form).toHaveCount(0)
+  expect(tries).toBe(3)
+})
+
 test('starting a circle asks only its name; leaving waits behind the undo bar', async ({ page }) => {
   page.on('dialog', (d) => {
     throw new Error(`a browser dialog appeared: ${d.message()}`)

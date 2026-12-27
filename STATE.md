@@ -36,6 +36,8 @@
 
 **A picture that fails is said (2026-12-26):** a new child or rencontre is still created once and the form closes; `/enfants` or the rencontre's page then shows one alert that the photo or image is missing (for a rencontre it rides in router state as `coverMissed`, beside `autoSend`, and is dropped on arrival so a reload does not repeat it). A refused face removal shows in `AvatarPicker`. Guard: `e2e/faces-board.spec.ts`.
 
+**No browser English on the account forms (2026-12-27):** sign in, sign up, the trial, `/oubli`, `/reinitialiser`, `/garder`, `/rejoindre` and « Créer un cercle » go through `lib/attempt.ts`: the server's sentence, or `common.error` when it never answered (not `common.offline`, which reads as if the send were queued). Guard: `e2e/form-refusals.spec.ts`, `shared.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

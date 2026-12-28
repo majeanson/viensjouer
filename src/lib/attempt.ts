@@ -14,8 +14,11 @@ export function useAttempt() {
     setErrs({})
     setNote(null)
   }
+  const fail = (area: string, text: string) => setErrs((m) => ({ ...m, [area]: text }))
   return {
     clear,
+    // For a check made on the page, before anything is sent: said in the same place as a refusal.
+    fail,
     say: (area: string, text: string) => setNote({ area, text }),
     busy: (area: string) => busy.includes(area),
     err: (area: string): string | undefined => errs[area],
@@ -27,7 +30,7 @@ export function useAttempt() {
         await job()
       } catch (e) {
         // The server's own sentence, or ours when it never answered. A « Copié » said meanwhile by that control gives way to it.
-        setErrs((m) => ({ ...m, [area]: e instanceof ApiError ? e.message : t.common.error }))
+        fail(area, e instanceof ApiError ? e.message : t.common.error)
         setNote((n) => (n?.area === area ? null : n))
       } finally {
         setBusy((b) => b.filter((a) => a !== area))

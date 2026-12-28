@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { useAttempt } from '../lib/attempt'
 import { K } from '../lib/query'
 import { useLang, useT } from '../i18n'
 import { clockLabel, dayHour, endFromTime, fromLocalInput, nextAt, nextSaturdayTen, napSlots, sameSlotAhead, toLocalInput, toLocalTime } from '../lib/format'
@@ -11,6 +12,7 @@ import { resizeToJpeg } from '../lib/photo'
 import { FREQUENCIES, MAX_OCCURRENCES, repeatTimes, type Frequency } from '../lib/repeat'
 import { FamilyPicker } from '../components/FamilyPicker'
 import { QueryError } from '../components/QueryError'
+import { Refusal } from '../components/Refusal'
 import { HomeCardForm } from '../components/HomeCard'
 import { Windows } from './Windows'
 import type { Child, Encounter, Family, Group, Invitation, Kind, SharedCircle } from '../lib/types'
@@ -63,7 +65,8 @@ export function EncounterNew() {
   const [freq, setFreq] = useState<Frequency>('once')
   const [scopeTouched, setScopeTouched] = useState(false)
   const [start, setStart] = useState(() => toLocalInput(nextSaturdayTen()))
-  const [err, setErr] = useState<string | null>(null)
+  const act = useAttempt()
+  const err = act.err('create')
   // « Dis-le en une phrase »: the sentence fills the form below, which stays the place to correct it.
   // « Proposer d'autres moments »: up to three more possible times, ticked by the families; the host picks later.
   const [extra, setExtra] = useState<string[]>([])
@@ -94,16 +97,23 @@ export function EncounterNew() {
 
   // The links go out by email by themselves (the host page waits a few seconds, with « Annuler »): set when this form is sent.
   const willMail = useRef(false)
-  const create = useMutation({
-    mutationFn: (body: unknown) => api<{ id: string; ids: string[]; sent?: number; skipped?: number }>('encounters', { method: 'POST', body }),
-    onSuccess: async (r) => {
+  // True from the tap on, and for good once the rencontre exists: the next page can take a moment to load, and a tap meanwhile would make a second one.
+  const sent = useRef(false)
+  const create = (body: unknown) => {
+    if (sent.current) return
+    sent.current = true
+    void act.run('create', async () => {
+      const r = await api<{ id: string; ids: string[]; sent?: number; skipped?: number }>('encounters', { method: 'POST', body }).catch((e: unknown) => {
+        sent.current = false
+        throw e
+      })
       // The rencontre exists whatever happens to the picture: the host page says when it is missing, and can add it again.
       let coverMissed: 'one' | 'series' | undefined
       if (coverFile) {
         try {
           const blob = await resizeToJpeg(coverFile)
-          const sent = await Promise.allSettled(r.ids.map((id) => api(`cover?encounter=${id}`, { method: 'POST', body: blob })))
-          if (sent.some((s) => s.status === 'rejected')) throw new Error('cover')
+          const uploads = await Promise.allSettled(r.ids.map((id) => api(`cover?encounter=${id}`, { method: 'POST', body: blob })))
+          if (uploads.some((s) => s.status === 'rejected')) throw new Error('cover')
         } catch {
           coverMissed = r.ids.length > 1 ? 'series' : 'one'
         }
@@ -111,9 +121,8 @@ export function EncounterNew() {
       void qc.invalidateQueries({ queryKey: K.encounters })
       void qc.invalidateQueries({ queryKey: K.calendar })
       nav(`/rencontres/${r.id}`, { replace: true, state: willMail.current || coverMissed ? { ...(willMail.current ? { autoSend: true } : {}), ...(coverMissed ? { coverMissed } : {}) } : undefined })
-    },
-    onError: (e) => setErr(e.message),
-  })
+    })
+  }
 
   // Smart default: the place you used last time for this kind, filled in once (never over a sentence, « Refaire pareil » or a choice).
   const placeSeeded = useRef(false)
@@ -172,20 +181,20 @@ export function EncounterNew() {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     // Flushed: this check can fail again at once, and an alert that never left the page is not announced twice.
-    flushSync(() => setErr(null))
+    flushSync(act.clear)
     const f = new FormData(e.currentTarget)
     const startsAt = fromLocalInput(String(f.get('startsAt') ?? ''))
     if (!startsAt) return
     const endsRaw = String(f.get('endsAt') ?? '')
     const endsAt = endsRaw ? endFromTime(startsAt, endsRaw) : null
     if (endsRaw && endsAt === null) {
-      setErr(t.form.endAfter)
+      act.fail('create', t.form.endAfter)
       return
     }
     const count = Number(f.get('count') ?? 4)
     const title = String(f.get('title') ?? '').trim() || `${t.form.autoTitle[kind]}, ${dayHour(startsAt, lang)}`
     willMail.current = !!me.mail && mailableNow
-    create.mutate({
+    create({
       childId: chosen,
       ...(coId && coId !== chosen ? { coChildId: coId } : {}),
       kind,
@@ -235,7 +244,7 @@ export function EncounterNew() {
       <h1>{t.encounters.new}</h1>
       <div className="seg" role="tablist" style={{ margin: '1rem 0 1rem' }}>
         <button type="button" role="tab" aria-selected={mode === 'plan'} className={`btn ${mode === 'plan' ? 'btn--on' : ''}`} onClick={() => setMode('plan')}>{t.form.plan}</button>
-        <button type="button" role="tab" aria-selected={mode === 'free'} className={`btn ${mode === 'free' ? 'btn--on' : ''}`} onClick={() => setMode('free')}>{t.form.free}</button>
+        <button type="button" role="tab" aria-selected={mode === 'free'} className={`btn ${mode === 'free' ? 'btn--on' : ''}`} onClick={() => { setMode('free'); act.clear() }}>{t.form.free}</button>
       </div>
       {mode === 'plan' && (
         <div className="card">
@@ -251,7 +260,6 @@ export function EncounterNew() {
         <Windows />
       ) : (
         <form onSubmit={submit}>
-          {err && <div className="notice notice--err" role="alert">{err}</div>}
           <div className="card">
             {kidsFailed && readError}
             {children.length > 1 && (
@@ -376,8 +384,10 @@ export function EncounterNew() {
           </div>
 
           <div className="cluster sticky-actions">
-            <button className="btn btn--primary btn--big" disabled={create.isPending || !chosen}>{t.encounters.create}</button>
+            <button className="btn btn--primary btn--big" disabled={act.busy('create') || !chosen}>{t.encounters.create}</button>
           </div>
+          {/* After the bar, not in it: the bar floats over the fields, and an alert inside it would cover them. */}
+          {err && <Refusal err={err} />}
 
         </form>
       )}

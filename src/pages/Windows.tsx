@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { useAttempt } from '../lib/attempt'
 import { K } from '../lib/query'
 import { useT } from '../i18n'
 import { fromLocalInput, toLocalInput } from '../lib/format'
 import { FamilyPicker } from '../components/FamilyPicker'
 import { QueryError } from '../components/QueryError'
+import { Refusal } from '../components/Refusal'
 import type { Child, Family, Group, SharedCircle } from '../lib/types'
 import { WhenInput } from '../components/WhenInput'
 import { Icon } from '../components/Icon'
@@ -24,18 +26,24 @@ export function Windows() {
   const shared = useQuery({ queryKey: K.sharedCircles, queryFn: () => api<{ circles: SharedCircle[] }>('shared-circles') })
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [childId, setChildId] = useState<string | null>(null)
-  const [err, setErr] = useState<string | null>(null)
+  const act = useAttempt()
+  const err = act.err('create')
 
-  const create = useMutation({
-    mutationFn: (body: unknown) => api('windows', { method: 'POST', body }),
-    onSuccess: () => {
+  // True from the tap on, and for good once the window exists: a tap while the next page loads would make a second one.
+  const sent = useRef(false)
+  const create = (body: unknown) => {
+    if (sent.current) return
+    sent.current = true
+    void act.run('create', async () => {
+      await api('windows', { method: 'POST', body }).catch((e: unknown) => {
+        sent.current = false
+        throw e
+      })
       void qc.invalidateQueries({ queryKey: K.windows })
       void qc.invalidateQueries({ queryKey: K.calendar })
       nav('/rencontres')
-    },
-    onMutate: () => setErr(null),
-    onError: (e) => setErr(e.message),
-  })
+    })
+  }
 
   const children = kids.data?.children ?? []
   // One error for both reads, beside the first choice that is missing; its retry asks again only for what failed.
@@ -47,7 +55,7 @@ export function Windows() {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
-    create.mutate({
+    create({
       childId: pickedChild,
       startsAt: fromLocalInput(String(f.get('startsAt') ?? '')),
       endsAt: fromLocalInput(String(f.get('endsAt') ?? '')),
@@ -66,7 +74,6 @@ export function Windows() {
   return (
     <>
       <p className="muted small">{t.windows.hint}</p>
-      {err && <div className="notice notice--err" role="alert">{err}</div>}
       <form className="card" onSubmit={submit}>
           <h3><Icon name="smile" />{t.encounters.whoInvites}</h3>
           {kidsFailed && readError}
@@ -82,8 +89,9 @@ export function Windows() {
           {!kidsFailed && readError}
           <FamilyPicker loaded={!!fams.data} families={fams.data?.families ?? []} groups={grp.data?.groups ?? []} circles={shared.data?.circles ?? []} selected={picked} onChange={setPicked} />
           <div className="cluster" style={{ marginTop: '0.75rem' }}>
-            <button className="btn btn--primary" disabled={create.isPending || picked.size === 0 || !pickedChild}>{t.windows.create}</button>
+            <button className="btn btn--primary" disabled={act.busy('create') || picked.size === 0 || !pickedChild}>{t.windows.create}</button>
           </div>
+          {err && <Refusal err={err} />}
       </form>
     </>
   )

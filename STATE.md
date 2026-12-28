@@ -40,6 +40,8 @@
 
 **The bell and two account cards tell a failed read from « nothing » (2026-12-27):** the open bell panel, the phone-notifications card and « Mon calendrier » show `QueryError` with « Réessayer » when they have no data (a read waiting for the network counts), and `notif.none` / `notif.off` only on a real answer; « Tout marquer comme lu » goes through `lib/attempt.ts` and says its refusal under the button. Guard: `e2e/failed-reads.spec.ts`.
 
+**A new rencontre or window that does not go out is said by its button (2026-12-27):** both forms of `/rencontres/nouvelle` go through `lib/attempt.ts` with one `Refusal` just after the submit button (never inside `.sticky-actions`, which floats over the fields): the server's sentence, `common.error` when it never answered, or « La fin doit venir après le début ». Offline fails at once and nothing leaves later, what is typed stays, and a tap while the next page loads no longer makes a second one. Guard: `e2e/create-refusals.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

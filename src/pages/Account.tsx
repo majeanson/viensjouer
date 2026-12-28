@@ -3,6 +3,7 @@ import { ValidForm } from '../components/ValidForm'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { useAttempt } from '../lib/attempt'
 import { useAuth } from '../lib/auth'
 import { useT } from '../i18n'
 import { ParentInvite } from '../components/ParentInvite'
@@ -14,6 +15,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Icon, type IconName } from '../components/Icon'
 import { NotificationsCard } from '../components/NotificationsCard'
 import { Credit } from '../components/Credit'
+import { Refusal } from '../components/Refusal'
 import { useAutosave } from '../lib/autosave'
 
 // « Mon compte » — one tab at a time, kept in the address (?tab=) so a link or a refresh lands on it:
@@ -42,42 +44,48 @@ export function Account() {
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab')
   const tab: Tab = TABS.find((x) => x === asked) ?? 'profile'
-  const [err, setErr] = useState<string | null>(null)
+  // One each: a new try takes away its own old words, never another action's (a first name still unsaved keeps saying so).
+  const name = useAttempt()
+  const prefs = useAttempt()
+  const mail = useAttempt()
+  const password = useAttempt()
+  const everywhere = useAttempt()
+  const erasing = useAttempt()
+  const failed = (act: ReturnType<typeof useAttempt>, area = 'send') => {
+    const err = act.err(area)
+    return err && <Refusal err={err} />
+  }
+  const done = (act: ReturnType<typeof useAttempt>) => {
+    const note = act.note('send')
+    return note && <p className="small" role="status" style={{ margin: '0.5rem 0 0' }}>{note}</p>
+  }
   // The row that is open lives in the address, so a link or a refresh lands on it (the profile is the default).
-  const pick = (id: Tab, on: boolean) => { if (on && id !== tab) { setErr(null); setParams(id === 'profile' ? {} : { tab: id }, { replace: true }) } }
+  const pick = (id: Tab, on: boolean) => { if (on && id !== tab) setParams(id === 'profile' ? {} : { tab: id }, { replace: true }) }
   // The first name saves itself a moment after you stop typing.
   const nameAuto = useAutosave('profile-form', async (f) => {
     const displayName = String(new FormData(f).get('displayName') ?? '').trim()
     if (!displayName) return
-    setErr(null)
-    try {
+    let ok = false
+    await name.run('send', async () => {
       await api('profile', { method: 'PATCH', body: { displayName } })
       await refresh()
-    } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : t.common.error)
-      throw ex
-    }
+      ok = true
+    })
+    // `run` keeps the failure to itself; the autosave must know, or it would say « Enregistré ».
+    if (!ok) throw new Error('not saved')
   })
   const install = useInstall()
   const health = useQuery({ queryKey: ['health'], queryFn: () => api<{ photos: boolean }>('health'), staleTime: 60_000 })
-  const [testing, setTesting] = useState(false)
-  const [testSent, setTestSent] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [secNote, setSecNote] = useState<string | null>(null)
-  async function erase(e: FormEvent<HTMLFormElement>) {
+  const busy = erasing.busy('send')
+  function erase(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setBusy(true)
-    setErr(null)
-    try {
-      await api('household', { method: 'DELETE', body: { password: String(new FormData(e.currentTarget).get('password') ?? '') } })
+    const body = { password: String(new FormData(e.currentTarget).get('password') ?? '') }
+    void erasing.run('send', async () => {
+      await api('household', { method: 'DELETE', body })
       qc.clear()
       await refresh()
       nav('/', { replace: true })
-    } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : t.common.error)
-    } finally {
-      setBusy(false)
-    }
+    })
   }
   return (
     <>
@@ -100,12 +108,11 @@ export function Account() {
             <ValidForm id="profile-form" onSubmit={(ev) => { ev.preventDefault(); void nameAuto.flush() }} onChange={nameAuto.poke}>
               <label className="field"><span><Icon name="user" />{t.profile.name}</span><input className="input" name="displayName" required maxLength={60} defaultValue={me.displayName ?? ''} autoComplete="given-name" /></label>
               <p className="muted small" role="status" style={{ margin: '0.25rem 0 0', minHeight: '1.2em' }}>{nameAuto.state === 'saved' ? <><Icon name="check" />{t.profile.saved}</> : nameAuto.state === 'saving' ? '…' : ''}</p>
+              {failed(name)}
             </ValidForm>
             <p className="muted small" style={{ margin: '0.75rem 0 0', overflowWrap: 'anywhere' }}><Icon name="mail" />{me.email}</p>
             </div>
             </div>
-            {/* One err, two sections: only the open one draws it, so one failure is one alert. */}
-            {err && tab === 'profile' && <div className="notice notice--err" role="alert" style={{ marginTop: '0.75rem' }}>{err}</div>}
             {me.mail && !me.demo && (
               <details className="fold" style={{ marginTop: '1rem' }}>
                 <summary><span><Icon name="mail" />{t.profile.emails}</span></summary>
@@ -115,44 +122,41 @@ export function Account() {
                   ['notifyAnswers', !!me.notifyAnswers, t.profile.notifyAnswers, t.profile.notifyAnswersHint],
                   ['weeklyDigest', !!me.weeklyDigest, t.profile.weeklyDigest, t.profile.weeklyDigestHint],
                 ] as const).map(([key, on, label, hint]) => (
-                  <label key={key} className="check" style={{ marginTop: '1rem' }}>
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      onChange={async (ev) => {
-                        setErr(null)
-                        try {
-                          await api('profile', { method: 'PATCH', body: { [key]: ev.currentTarget.checked } })
-                          await refresh()
-                        } catch (ex) {
-                          setErr(ex instanceof Error ? ex.message : t.common.error)
-                        }
-                      }}
-                    />
-                    <span>{label}<span className="small muted" style={{ display: 'block', fontWeight: 400 }}>{hint}</span></span>
-                  </label>
+                  <div key={key} style={{ marginTop: '1rem' }}>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        disabled={prefs.busy(key)}
+                        onChange={(ev) => {
+                          const body = { [key]: ev.currentTarget.checked }
+                          void prefs.run(key, async () => {
+                            await api('profile', { method: 'PATCH', body })
+                            await refresh()
+                          })
+                        }}
+                      />
+                      <span>{label}<span className="small muted" style={{ display: 'block', fontWeight: 400 }}>{hint}</span></span>
+                    </label>
+                    {failed(prefs, key)}
+                  </div>
                 ))}
                 <div style={{ marginTop: '1rem' }}>
                   <p className="muted small" style={{ margin: '0 0 0.5rem' }}>{t.profile.testMailHint}</p>
                   <button
                     className="btn"
-                    disabled={testing}
-                    onClick={async () => {
-                      setTesting(true)
-                      setErr(null)
-                      try {
+                    disabled={mail.busy('send')}
+                    onClick={() =>
+                      void mail.run('send', async () => {
                         const r = await api<{ to: string }>('test-mail', { method: 'POST', body: {} })
-                        setTestSent(t.profile.testMailSent(r.to))
-                      } catch (ex) {
-                        setErr(ex instanceof Error ? ex.message : t.common.error)
-                      } finally {
-                        setTesting(false)
-                      }
-                    }}
+                        mail.say('send', t.profile.testMailSent(r.to))
+                      })
+                    }
                   >
                     <Icon name="mail" />{t.profile.testMail}
                   </button>
-                  {testSent && <p className="small" role="status" style={{ margin: '0.5rem 0 0' }}>{testSent}</p>}
+                  {failed(mail)}
+                  {done(mail)}
                 </div>
                 </div>
               </details>
@@ -184,40 +188,38 @@ export function Account() {
         <Sec id="security" icon="lock" open={tab === 'security'} onOpen={pick}>
           <div>
             <ValidForm
-              onSubmit={async (e: FormEvent<HTMLFormElement>) => {
+              onSubmit={(e: FormEvent<HTMLFormElement>) => {
                 e.preventDefault()
                 const form = e.currentTarget
                 const f = new FormData(form)
-                setSecNote(null)
-                try {
+                void password.run('send', async () => {
                   await api('password', { method: 'POST', body: { current: String(f.get('current') ?? ''), next: String(f.get('next') ?? '') } })
                   form.reset()
-                  setSecNote(t.account.security.changed)
-                } catch (ex) {
-                  setSecNote(ex instanceof Error ? ex.message : t.common.error)
-                }
+                  password.say('send', t.account.security.changed)
+                })
               }}
             >
               <label className="field"><span>{t.account.security.current}</span><input className="input" name="current" type="password" required autoComplete="current-password" /></label>
               <label className="field"><span>{t.account.security.next}</span><input className="input" name="next" type="password" required minLength={8} autoComplete="new-password" /></label>
-              <button className="btn">{t.account.security.change}</button>
+              <button className="btn" disabled={password.busy('send')}>{t.account.security.change}</button>
+              {failed(password)}
+              {done(password)}
             </ValidForm>
             <p className="muted small" style={{ margin: '0.75rem 0 0.5rem' }}>{t.account.security.everywhereHint}</p>
             <button
               className="btn"
-              onClick={async () => {
-                setSecNote(null)
-                try {
+              disabled={everywhere.busy('send')}
+              onClick={() =>
+                void everywhere.run('send', async () => {
                   await api('sessions', { method: 'DELETE' })
-                  setSecNote(t.account.security.everywhereDone)
-                } catch (ex) {
-                  setSecNote(ex instanceof Error ? ex.message : t.common.error)
-                }
-              }}
+                  everywhere.say('send', t.account.security.everywhereDone)
+                })
+              }
             >
               <Icon name="logout" />{t.account.security.everywhere}
             </button>
-            {secNote && <p className="small" role="status" style={{ margin: '0.5rem 0 0' }}>{secNote}</p>}
+            {failed(everywhere)}
+            {done(everywhere)}
           </div>
         </Sec>
 
@@ -238,7 +240,7 @@ export function Account() {
               {me.demo ? <p className="muted small">{t.account.demoNote}</p> : <p className="muted small">{t.account.deleteHint}</p>}
               {!me.demo && <label className="field"><span><Icon name="lock" />{t.account.password}</span><input className="input" name="password" type="password" required autoComplete="current-password" /></label>}
               <label className="check"><input type="checkbox" required /><span>{t.account.confirm}</span></label>
-              {err && tab === 'data' && <div className="notice notice--err" role="alert">{err}</div>}
+              {failed(erasing)}
               <button className="btn btn--danger" disabled={busy}>{busy ? t.auth.working : t.account.deleteBtn}</button>
             </ValidForm>
           </>

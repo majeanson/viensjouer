@@ -13,7 +13,7 @@ describe('an error after an action is announced', () => {
     return [...src.matchAll(NOTICE)].map((m) => ({ at: `${f.split(sep).join('/')}:${src.slice(0, m.index).split('\n').length}`, attrs: m[1] }))
   })
   it('every red notice that shows an error has role="alert"', () => {
-    expect(found.length).toBeGreaterThan(20) // the pattern still finds them
+    expect(found.length).toBeGreaterThan(10) // the pattern still finds them (fewer each time a page moves to `Refusal`, itself one of them)
     expect(found.filter((n) => !n.attrs.includes('role="alert"')).map((n) => n.at)).toEqual([])
   })
 })

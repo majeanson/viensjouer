@@ -42,6 +42,8 @@
 
 **A new rencontre or window that does not go out is said by its button (2026-12-27):** both forms of `/rencontres/nouvelle` go through `lib/attempt.ts` with one `Refusal` just after the submit button (never inside `.sticky-actions`, which floats over the fields): the server's sentence, `common.error` when it never answered, or « La fin doit venir après le début ». Offline fails at once and nothing leaves later, what is typed stays, and a tap while the next page loads no longer makes a second one. Guard: `e2e/create-refusals.spec.ts`.
 
+**Compte says each failure beside its own control (2026-12-27):** first name, email preferences, test email, password, « Me déconnecter partout » and « Tout effacer » each have their own `useAttempt` in `Account.tsx`: a `Refusal` by the control (the server's sentence, or `common.error` when it never answered), a quiet status for a success, and the control is off while its request runs. A refused password keeps what is typed. Guard: `e2e/account-refusals.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

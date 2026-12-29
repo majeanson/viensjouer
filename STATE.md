@@ -44,6 +44,8 @@
 
 **Compte says each failure beside its own control (2026-12-27):** first name, email preferences, test email, password, « Me déconnecter partout » and « Tout effacer » each have their own `useAttempt` in `Account.tsx`: a `Refusal` by the control (the server's sentence, or `common.error` when it never answered), a quiet status for a success, and the control is off while its request runs. A refused password keeps what is typed. Guard: `e2e/account-refusals.spec.ts`.
 
+**A refused add is said in its own sheet (2026-12-28):** « Nouvelle famille », « Ajouter un enfant » and « Nouveau groupe » go through `lib/attempt.ts` with one `Refusal` at the top of the open `Sheet` (it was on the page behind, which is covered and inert); it is on the page only when the sheet was closed before the answer came. Offline fails at once, and what is typed, the photo and the ticked families stay. Guard: `e2e/add-refusals.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

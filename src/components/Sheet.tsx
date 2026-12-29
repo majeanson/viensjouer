@@ -35,8 +35,9 @@ export function Sheet({ title, onBack, formId, saving, saveLabel, autosave, chil
       document.removeEventListener('keydown', esc)
     }
   }, [onBack])
+  // The scroll padding is for the bar on two lines (a long title at 320 px): what is scrolled into view stops under it, not behind it.
   return createPortal(
-    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 45, overflowY: 'auto', background: 'var(--paper)', color: 'var(--ink)', outline: 'none' }}>
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 45, overflowY: 'auto', scrollPaddingTop: '1.5rem',background: 'var(--paper)', color: 'var(--ink)', outline: 'none' }}>
       <div style={{ position: 'sticky', top: 0, zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', padding: '0.5rem max(var(--gutter), env(safe-area-inset-left))', background: 'var(--card)', borderBottom: '1px solid var(--line)' }}>
         <button type="button" className="btn" onClick={onBack}>← {t.encounters.back}</button>
         <strong style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</strong>

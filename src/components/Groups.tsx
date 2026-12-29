@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from 'react'
 import { ValidForm } from './ValidForm'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { K } from '../lib/query'
 import { useT } from '../i18n'
 import { FamilyPicker } from './FamilyPicker'
 import { useDeferredRemove } from '../lib/toast'
 import type { Family, Group } from '../lib/types'
+import { useAttempt } from '../lib/attempt'
 import { useAutosave } from '../lib/autosave'
 import { SwipeRow } from './SwipeRow'
 import { EmptyState } from './EmptyState'
+import { Refusal } from './Refusal'
 import { Sheet } from './Sheet'
 import { Icon } from './Icon'
 import { Face } from './Face'
@@ -23,23 +25,23 @@ export function Groups({ families }: { families: Family[] }) {
   const q = useQuery({ queryKey: K.groups, queryFn: () => api<{ groups: Group[] }>('groups') })
   const [editing, setEditing] = useState<Group | 'new' | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [err, setErr] = useState<string | null>(null)
+  const act = useAttempt()
   const refresh = () => qc.invalidateQueries({ queryKey: K.groups })
-  const save = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api('groups', { method: body.id ? 'PATCH' : 'POST', body }),
-    onSuccess: () => {
+  const add = (body: Record<string, unknown>) =>
+    act.run('add', async () => {
+      await api('groups', { method: 'POST', body })
       setEditing(null)
-      setErr(null)
       void refresh()
-    },
-    onMutate: () => setErr(null),
-    onError: (e) => setErr(e.message),
-  })
+    })
   const rm = useDeferredRemove()
 
   const groups = rm.visible(q.data?.groups ?? [])
   const cur = editing && editing !== 'new' ? editing : null
+  // A refused add is said in its own sheet, which covers this list; here only if that sheet was closed before the answer came.
+  const err = act.err('add')
+  const refused = err && <Refusal err={err} />
   const open = (g: Group | 'new') => {
+    act.clear()
     setEditing(g)
     setPicked(new Set(g === 'new' ? [] : g.families))
   }
@@ -53,13 +55,13 @@ export function Groups({ families }: { families: Family[] }) {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (cur) return void auto.flush()
-    save.mutate(bodyOf(e.currentTarget))
+    void add(bodyOf(e.currentTarget))
   }
 
   return (
     <section>
       <p className="muted small">{t.groups.hint}</p>
-      {err && <div className="notice notice--err" role="alert">{err}</div>}
+      {!editing && refused}
       {q.data && groups.length === 0 && !editing && <EmptyState>{t.groups.empty}</EmptyState>}
       <div className="stack">
         {groups.map((g) => {
@@ -81,7 +83,8 @@ export function Groups({ families }: { families: Family[] }) {
         })}
       </div>
       {editing ? (
-        <Sheet title={cur ? cur.name : t.groups.add} onBack={async () => { await auto.flush(); setEditing(null) }} formId={cur ? undefined : 'group-form'} saving={save.isPending} saveLabel={t.families.save} autosave={cur ? auto.state : undefined}>
+        <Sheet title={cur ? cur.name : t.groups.add} onBack={async () => { await auto.flush(); if (!cur) act.clear(); setEditing(null) }} formId={cur ? undefined : 'group-form'} saving={act.busy('add')} saveLabel={t.families.save} autosave={cur ? auto.state : undefined}>
+        {!cur && refused}
         <ValidForm id="group-form" onSubmit={submit} onChange={cur ? auto.poke : undefined} key={cur?.id ?? 'new'}>
           <label className="field"><span><Icon name="tag" />{t.groups.name}</span><input className="input" name="name" required maxLength={60} defaultValue={cur?.name} placeholder={t.groups.namePlaceholder} /></label>
           <FamilyPicker families={families} groups={[]} selected={picked} onChange={(p) => { setPicked(p); if (cur) auto.poke() }} />

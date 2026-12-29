@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { ValidForm } from '../components/ValidForm'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { K } from '../lib/query'
 import { useLang, useT } from '../i18n'
 import { ageLabel, whenShort } from '../lib/format'
 import { colourOf } from '../lib/palette'
+import { useAttempt } from '../lib/attempt'
 import { useAutosave } from '../lib/autosave'
 import { SwipeRow } from '../components/SwipeRow'
 import { Children } from './Children'
@@ -25,6 +26,7 @@ import { Icon, type IconName } from '../components/Icon'
 import { EmptyState } from '../components/EmptyState'
 import { PageHead } from '../components/PageHead'
 import { QueryError } from '../components/QueryError'
+import { Refusal } from '../components/Refusal'
 
 interface Linked {
   linkId: string
@@ -84,20 +86,16 @@ export function Friends() {
   // « Importer une liste » can be opened straight from the first-steps card (/amis?importer=1).
   const [params] = useSearchParams()
   const [importing, setImporting] = useState(params.get('importer') === '1')
-  const [err, setErr] = useState<string | null>(null)
+  const act = useAttempt()
   const [groupsOpen, setGroupsOpen] = useState(false)
   const invalidate = () => qc.invalidateQueries({ queryKey: K.families })
 
-  const save = useMutation({
-    mutationFn: (body: Record<string, string | null>) => api('families', { method: body.id ? 'PATCH' : 'POST', body }),
-    onSuccess: () => {
+  const add = (body: Record<string, string | null>) =>
+    act.run('add', async () => {
+      await api('families', { method: 'POST', body })
       setEditing(null)
-      setErr(null)
       void invalidate()
-    },
-    onMutate: () => setErr(null),
-    onError: (e) => setErr(e.message),
-  })
+    })
 
   const bodyOf = (f: HTMLFormElement) => {
     const body = Object.fromEntries(new FormData(f).entries()) as Record<string, string | null>
@@ -113,7 +111,7 @@ export function Friends() {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (cur) return void auto.flush()
-    save.mutate(bodyOf(e.currentTarget))
+    void add(bodyOf(e.currentTarget))
   }
 
   const fams = rm.visible(q.data?.families ?? [])
@@ -125,6 +123,13 @@ export function Friends() {
   const others = q.data ? linked.filter((l) => !known.has(l.otherHousehold)) : []
   const tagsOf = (id: string) => groups.filter((g) => g.families.includes(id))
   const cur = editing && editing !== 'new' ? editing : null
+  // A refused add is said in the open sheet, which covers the page; on the page only if the sheet was closed before the answer came.
+  const err = act.err('add')
+  const refused = err && <Refusal err={err} />
+  const open = (f: Family | 'new') => {
+    act.clear()
+    setEditing(f)
+  }
 
   const remove = (f: Family) => rm.remove(f.id, t.undo.removed, async () => { await api('families', { method: 'DELETE', body: { id: f.id } }); void invalidate() })
   const cutLink = (l: Linked) =>
@@ -137,7 +142,7 @@ export function Friends() {
 
   return (
     <>
-      <PageHead title={t.friends.title} action={!editing && !importing && <button type="button" className="btn btn--primary btn--small" onClick={() => setEditing('new')}><Icon name="plus" />{t.families.add}</button>} />
+      <PageHead title={t.friends.title} action={!editing && !importing && <button type="button" className="btn btn--primary btn--small" onClick={() => open('new')}><Icon name="plus" />{t.families.add}</button>} />
       <Children />
       <div className="row" style={{ margin: '1.5rem 0 0.5rem' }}>
         <h2 style={{ margin: 0 }}><Icon name="users" />{t.friends.mine}</h2>
@@ -145,16 +150,17 @@ export function Friends() {
       </div>
       {q.isError && !q.data && <QueryError error={q.error} onRetry={() => void q.refetch()} />}
       {q.data && fams.length === 0 && <p className="muted small">{t.friends.hint}</p>}
-      {err && <div className="notice notice--err" role="alert">{err}</div>}
+      {!editing && !importing && refused}
 
       {(editing || importing) && (
-        <Sheet title={cur ? cur.child_first_name : t.families.add} onBack={async () => { await auto.flush(); setEditing(null); setImporting(false) }} formId={editing && !cur ? 'friend-form' : undefined} saving={save.isPending} saveLabel={t.families.save} autosave={cur ? auto.state : undefined}>
+        <Sheet title={cur ? cur.child_first_name : t.families.add} onBack={async () => { await auto.flush(); if (!cur) act.clear(); setEditing(null); setImporting(false) }} formId={editing && !cur ? 'friend-form' : undefined} saving={act.busy('add')} saveLabel={t.families.save} autosave={cur ? auto.state : undefined}>
           {!cur && (
             <div className="seg" role="tablist" style={{ marginBottom: '1rem' }}>
-              <button type="button" role="tab" aria-selected={!importing} className={`btn ${!importing ? 'btn--on' : ''}`} onClick={() => { setImporting(false); setEditing('new') }}>{t.families.add}</button>
-              <button type="button" role="tab" aria-selected={importing} className={`btn ${importing ? 'btn--on' : ''}`} onClick={() => { setEditing(null); setImporting(true) }}>{t.families.importOpen}</button>
+              <button type="button" role="tab" aria-selected={!importing} className={`btn ${!importing ? 'btn--on' : ''}`} onClick={() => { setImporting(false); open('new') }}>{t.families.add}</button>
+              <button type="button" role="tab" aria-selected={importing} className={`btn ${importing ? 'btn--on' : ''}`} onClick={() => { act.clear(); setEditing(null); setImporting(true) }}>{t.families.importOpen}</button>
             </div>
           )}
+          {!cur && refused}
           {importing && <ImportFriends onClose={() => setImporting(false)} />}
           {editing && (
           <ValidForm id="friend-form" onSubmit={submit} onChange={cur ? auto.poke : undefined} key={cur?.id ?? 'new'}>
@@ -202,7 +208,7 @@ export function Friends() {
           ]
           const age = ageLabel(f.child_birthdate, lang)
           return (
-            <SwipeRow key={f.id} onLeft={() => remove(f)} onRight={() => setEditing(f)} leftLabel={t.families.remove} rightLabel={t.encounters.edit}>
+            <SwipeRow key={f.id} onLeft={() => remove(f)} onRight={() => open(f)} leftLabel={t.families.remove} rightLabel={t.encounters.edit}>
             <details className="card friend" style={{ marginBottom: 0 }}>
               <summary>
                 <Face name={f.child_first_name} colour={colourOf(f.child_first_name)} size="lg" />
@@ -225,7 +231,7 @@ export function Friends() {
                   {info.every(([, v]) => !v) && <li className="muted small">{t.friends.noDetails}</li>}
                 </ul>
                 <div className="cluster">
-                  <button className="btn btn--small btn--icon" aria-label={t.encounters.edit} title={t.encounters.edit} onClick={() => setEditing(f)}><Icon name="edit" /></button>
+                  <button className="btn btn--small btn--icon" aria-label={t.encounters.edit} title={t.encounters.edit} onClick={() => open(f)}><Icon name="edit" /></button>
                   <button className="btn btn--small btn--danger btn--icon" aria-label={t.families.remove} title={t.families.remove} onClick={() => remove(f)}><Icon name="trash" /></button>
                   {l && <button className="btn btn--small btn--danger" onClick={() => cutLink(l)}>{t.friends.cutLink}</button>}
                 </div>

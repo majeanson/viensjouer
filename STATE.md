@@ -46,6 +46,8 @@
 
 **A refused add is said in its own sheet (2026-12-28):** « Nouvelle famille », « Ajouter un enfant » and « Nouveau groupe » go through `lib/attempt.ts` with one `Refusal` at the top of the open `Sheet` (it was on the page behind, which is covered and inert); it is on the page only when the sheet was closed before the answer came. Offline fails at once, and what is typed, the photo and the ticked families stay. Guard: `e2e/add-refusals.spec.ts`.
 
+**An edit whose save failed no longer closes in silence (2026-12-28):** editing an existing friend, child or group, « Retour » and Escape wait for the save in flight, try a failed one again, and close only when no FAILED save left something behind; otherwise the `Sheet` stays with one `Refusal`, « Réessayer » and « Fermer sans enregistrer ». An invalid form is still not sent and still closes. Saves go one at a time (`lib/autosave.ts`), and Escape closes only the top sheet (it used to close « Groupes » along with the group). Guard: `e2e/edit-refusals.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

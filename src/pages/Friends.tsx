@@ -153,7 +153,7 @@ export function Friends() {
       {!editing && !importing && refused}
 
       {(editing || importing) && (
-        <Sheet title={cur ? cur.child_first_name : t.families.add} onBack={async () => { await auto.flush(); if (!cur) act.clear(); setEditing(null); setImporting(false) }} formId={editing && !cur ? 'friend-form' : undefined} saving={act.busy('add')} saveLabel={t.families.save} autosave={cur ? auto.state : undefined}>
+        <Sheet title={cur ? cur.child_first_name : t.families.add} onBack={() => { if (!cur) act.clear(); setEditing(null); setImporting(false) }} formId={editing && !cur ? 'friend-form' : undefined} saving={act.busy('add')} saveLabel={t.families.save} autosave={cur ? auto : undefined}>
           {!cur && (
             <div className="seg" role="tablist" style={{ marginBottom: '1rem' }}>
               <button type="button" role="tab" aria-selected={!importing} className={`btn ${!importing ? 'btn--on' : ''}`} onClick={() => { setImporting(false); open('new') }}>{t.families.add}</button>

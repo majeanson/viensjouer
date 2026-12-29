@@ -121,7 +121,7 @@ export function Children({ embedded = false }: { embedded?: boolean }) {
         ))}
       </div>
       {editing ? (
-        <Sheet title={cur ? cur.first_name : t.children.add} onBack={async () => { await auto.flush(); if (!cur) act.clear(); pending.current = null; setEditing(null) }} formId={cur ? undefined : 'child-form'} saving={act.busy('add')} saveLabel={t.children.save} autosave={cur ? auto.state : undefined}>
+        <Sheet title={cur ? cur.first_name : t.children.add} onBack={() => { if (!cur) act.clear(); pending.current = null; setEditing(null) }} formId={cur ? undefined : 'child-form'} saving={act.busy('add')} saveLabel={t.children.save} autosave={cur ? auto : undefined}>
         {!cur && refused}
         <ValidForm id="child-form" onSubmit={submit} onChange={cur ? auto.poke : undefined} key={cur?.id ?? 'new'}>
           <AvatarPicker

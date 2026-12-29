@@ -83,7 +83,7 @@ export function Groups({ families }: { families: Family[] }) {
         })}
       </div>
       {editing ? (
-        <Sheet title={cur ? cur.name : t.groups.add} onBack={async () => { await auto.flush(); if (!cur) act.clear(); setEditing(null) }} formId={cur ? undefined : 'group-form'} saving={act.busy('add')} saveLabel={t.families.save} autosave={cur ? auto.state : undefined}>
+        <Sheet title={cur ? cur.name : t.groups.add} onBack={() => { if (!cur) act.clear(); setEditing(null) }} formId={cur ? undefined : 'group-form'} saving={act.busy('add')} saveLabel={t.families.save} autosave={cur ? auto : undefined}>
         {!cur && refused}
         <ValidForm id="group-form" onSubmit={submit} onChange={cur ? auto.poke : undefined} key={cur?.id ?? 'new'}>
           <label className="field"><span><Icon name="tag" />{t.groups.name}</span><input className="input" name="name" required maxLength={60} defaultValue={cur?.name} placeholder={t.groups.namePlaceholder} /></label>

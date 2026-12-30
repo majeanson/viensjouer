@@ -50,6 +50,8 @@
 
 **The list import keeps the lines to fix (2026-12-29):** after « Ajouter ces familles » the box keeps exactly the lines that were not sent (`linesToFix` in `lib/importList.ts`; it used to be emptied) and is read-only while the request runs. A failure goes through `lib/attempt.ts` with one `Refusal` under the button, the whole list stays, and offline fails at once with nothing sent later. Guard: `e2e/newthings.spec.ts`.
 
+**Words that never arrive are said (2026-12-30):** a dictionary that fails on the first load shows a small card with « Réessayer » (a reload; its few words are inline in `src/main.tsx`) instead of a blank page; a failed language switch changes and saves nothing, and the next press tries again; `/confidentialite` shows `QueryError` instead of loading forever. Guard: `e2e/failed-text.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

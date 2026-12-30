@@ -4,6 +4,7 @@ import { useLang, useT } from '../i18n'
 import type { PRIVACY_FR } from '../i18n.privacy.fr'
 import { Header } from '../components/Header'
 import { Icon } from '../components/Icon'
+import { QueryError } from '../components/QueryError'
 
 // « Ce qu'on garde » — the plain list: what is required (a name and an email), and every
 // optional extra with what it unlocks. Public, no account needed.
@@ -12,9 +13,19 @@ export function Privacy() {
   const { lang } = useLang()
   // The long text is its own chunk (it is most of the French dictionary, and only this page reads it).
   const [text, setText] = useState<typeof PRIVACY_FR | null>(null)
+  const [error, setError] = useState<unknown>(null)
   useEffect(() => {
     let live = true
-    void (lang === 'fr' ? import('../i18n.privacy.fr').then((m) => m.PRIVACY_FR) : import('../i18n.privacy.en').then((m) => m.PRIVACY_EN)).then((x) => live && setText(x))
+    setError(null)
+    void (lang === 'fr' ? import('../i18n.privacy.fr').then((m) => m.PRIVACY_FR) : import('../i18n.privacy.en').then((m) => m.PRIVACY_EN)).then(
+      (x) => live && setText(x),
+      (e: unknown) => {
+        if (!live) return
+        // Drop the other language's text too: it would sit under a title it does not match.
+        setText(null)
+        setError(e)
+      },
+    )
     return () => {
       live = false
     }
@@ -24,7 +35,8 @@ export function Privacy() {
       <Header />
       <main id="main" tabIndex={-1}>
       <h1>{t.privacy.title}</h1>
-      {!text ? <p className="muted" aria-busy="true">{t.common.loading}</p> : <>
+      {/* A reload, not a second import: a browser may remember a failed module, and nothing is typed here. */}
+      {error ? <QueryError error={error} onRetry={() => location.reload()} /> : !text ? <p className="muted" aria-busy="true">{t.common.loading}</p> : <>
       <p className="muted">{text.lead}</p>
       <div className="card">
         <h2><Icon name="info" />{text.purposeTitle}</h2>

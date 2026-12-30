@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { parseList } from './importList'
+import { linesToFix, parseList } from './importList'
+
+describe('linesToFix', () => {
+  it('keeps only the lines to fix, as typed and in order', () => {
+    expect(linesToFix('Julie, Léa, julie@example.com\n  Paul ,\nSonia; Zoé\nA, B, C')).toBe('  Paul ,\nA, B, C')
+  })
+  it('drops blank lines, so the line numbers count what is left', () => {
+    const left = linesToFix('\nPaul\n\nJulie, Léa\n   \nSonia, Zoé, nope@\n')
+    expect(left).toBe('Paul\nSonia, Zoé, nope@')
+    expect(parseList(left).bad.map((b) => [b.line, b.why])).toEqual([[1, 'child'], [2, 'email']])
+  })
+  it('reads Windows line ends', () => {
+    expect(linesToFix('Paul\r\nJulie, Léa\r\nAnne\r\n')).toBe('Paul\nAnne')
+  })
+  it('is empty when every line was ready', () => {
+    expect(linesToFix('Julie, Léa\nPaul, Max\n')).toBe('')
+  })
+})
 
 describe('parseList', () => {
   it('reads parent, child and an optional email, in any order of the email', () => {

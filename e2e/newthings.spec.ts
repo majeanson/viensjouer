@@ -85,8 +85,8 @@ test('a friend’s nap is saved from the friends form', async ({ page }) => {
   await expect.poll(() => stub.calls.find((c) => c.method === 'POST' && c.path === 'families')?.body).toMatchObject({ napStart: '12:30', napEnd: '14:00' })
 })
 
-test('import a list: says what it understood, names the line to fix, then adds the good ones', async ({ page }) => {
-  const stub = await host(page, { 'POST families': () => ({ status: 201, json: { added: 2, skipped: 0 } }) })
+test('import a list: says what it understood, adds the good ones, and keeps the line to fix', async ({ page }) => {
+  const stub = await host(page, { 'POST families': (b) => ({ status: 201, json: { added: (b?.import as unknown[]).length, skipped: 0 } }) })
   await page.goto('/amis')
   await page.getByRole('button', { name: 'Nouvelle famille' }).click()
   await page.getByRole('tab', { name: 'Importer une liste' }).click()
@@ -102,6 +102,87 @@ test('import a list: says what it understood, names the line to fix, then adds t
     ],
   })
   await expect(page.getByText('2 ajoutées.')).toBeVisible()
+  // Only the line to fix is left, numbered as it now stands in the box.
+  await expect(box).toHaveValue('Paul')
+  await expect(page.getByText(/Ligne 1 : « Paul » il manque le prénom de l’enfant\./)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ajouter ces familles' })).toBeDisabled()
+  await box.fill('Paul, Max')
+  await expect(page.getByText('2 ajoutées.')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Ajouter ces familles' }).click()
+  await expect(page.getByText('1 ajoutée.')).toBeVisible()
+  await expect(box).toHaveValue('')
+  const sent = stub.calls.filter((c) => c.method === 'POST' && c.path === 'families')
+  expect(sent).toHaveLength(2)
+  expect(sent[1].body).toEqual({ import: [{ parentName: 'Paul', childFirstName: 'Max', email: null }] })
+})
+
+const REFUSED = 'Tu as atteint la limite pour aujourd’hui.'
+for (const w of [
+  { fails: 'refused by the server', says: REFUSED },
+  { fails: 'lost on the way', says: 'Ça n’a pas marché. Réessaie.' },
+  { fails: 'sent offline', says: 'Ça n’a pas marché. Réessaie.' },
+]) {
+  test(`import a list, ${w.fails}: said by the button at 320 px, the whole list stays, and trying again sends once`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 480 })
+    await host(page)
+    let failing = true
+    let sent = 0
+    let answer = () => {}
+    const wait = new Promise<void>((ok) => { answer = ok })
+    await page.route('**/api/families', async (r) => {
+      if (r.request().method() !== 'POST') return r.fallback()
+      sent++
+      if (failing) return w.says === REFUSED ? r.fulfill({ status: 400, json: { error: REFUSED } }) : r.abort('internetdisconnected')
+      await wait
+      return r.fulfill({ status: 201, json: { added: 2, skipped: 0 } })
+    })
+    await page.goto('/amis?importer=1')
+    const box = page.getByLabel('Importer une liste de familles')
+    const go = page.getByRole('button', { name: 'Ajouter ces familles' })
+    const alert = page.locator('[role=alert]')
+    const list = 'Julie, Léa, julie@example.com\nPaul\nSonia; Zoé'
+    await box.fill(list)
+    if (w.fails === 'sent offline') await context.setOffline(true)
+    await go.click()
+    await expect(alert).toHaveText(w.says)
+    await expect(alert).toBeInViewport({ ratio: 1 })
+    await expect(go).toBeInViewport({ ratio: 1 })
+    await expect(box).toHaveValue(list)
+    await expect(go).toBeEnabled()
+    failing = false
+    if (w.fails === 'sent offline') {
+      await context.setOffline(false)
+      await page.waitForTimeout(500) // the network is back: nothing may leave by itself
+    }
+    expect(sent).toBe(1)
+
+    await go.dblclick()
+    await expect(go).toBeDisabled()
+    await expect(alert).toHaveCount(0) // the old words leave with the new attempt
+    await expect(box).not.toBeEditable() // nothing typed now could be lost by the answer
+    answer()
+    await expect(page.getByText('2 ajoutées.')).toBeVisible()
+    await expect(box).toHaveValue('Paul')
+    expect(sent).toBe(2)
+  })
+}
+
+test('import a list: a refusal that comes after it was closed is still said, on the page', async ({ page }) => {
+  await host(page)
+  let answer = () => {}
+  const wait = new Promise<void>((ok) => { answer = ok })
+  await page.route('**/api/families', async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    await wait
+    return r.fulfill({ status: 400, json: { error: REFUSED } })
+  })
+  await page.goto('/amis?importer=1')
+  await page.getByLabel('Importer une liste de familles').fill('Paul, Max')
+  await page.getByRole('button', { name: 'Ajouter ces familles' }).click()
+  await page.getByRole('button', { name: 'Annuler' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  answer()
+  await expect(page.getByRole('alert')).toHaveText(REFUSED)
 })
 
 test('the first-steps card offers the import, which opens straight on the importer', async ({ page }) => {

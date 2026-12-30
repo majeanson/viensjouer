@@ -124,7 +124,8 @@ export function Friends() {
   const tagsOf = (id: string) => groups.filter((g) => g.families.includes(id))
   const cur = editing && editing !== 'new' ? editing : null
   // A refused add is said in the open sheet, which covers the page; on the page only if the sheet was closed before the answer came.
-  const err = act.err('add')
+  // The open importer says its own, by its button.
+  const err = act.err('add') ?? (importing ? undefined : act.err('import'))
   const refused = err && <Refusal err={err} />
   const open = (f: Family | 'new') => {
     act.clear()
@@ -161,7 +162,7 @@ export function Friends() {
             </div>
           )}
           {!cur && refused}
-          {importing && <ImportFriends onClose={() => setImporting(false)} />}
+          {importing && <ImportFriends act={act} onClose={() => { act.clear(); setImporting(false) }} />}
           {editing && (
           <ValidForm id="friend-form" onSubmit={submit} onChange={cur ? auto.poke : undefined} key={cur?.id ?? 'new'}>
             <label className="field"><span><Icon name="smile" />{t.families.childFirstName}</span><input className="input" name="childFirstName" required maxLength={40} defaultValue={cur?.child_first_name} /></label>

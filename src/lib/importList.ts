@@ -35,3 +35,9 @@ export function parseList(text: string): Parsed {
   })
   return { rows, bad }
 }
+
+/** What stays in the box once the ready lines are saved: the lines to fix, as typed and in order. */
+export function linesToFix(text: string): string {
+  const lines = text.split(/\r?\n/)
+  return parseList(text).bad.map((b) => lines[b.line - 1]).join('\n')
+}

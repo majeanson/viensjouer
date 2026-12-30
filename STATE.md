@@ -48,6 +48,8 @@
 
 **An edit whose save failed no longer closes in silence (2026-12-28):** editing an existing friend, child or group, « Retour » and Escape wait for the save in flight, try a failed one again, and close only when no FAILED save left something behind; otherwise the `Sheet` stays with one `Refusal`, « Réessayer » and « Fermer sans enregistrer ». An invalid form is still not sent and still closes. Saves go one at a time (`lib/autosave.ts`), and Escape closes only the top sheet (it used to close « Groupes » along with the group). Guard: `e2e/edit-refusals.spec.ts`.
 
+**The list import keeps the lines to fix (2026-12-29):** after « Ajouter ces familles » the box keeps exactly the lines that were not sent (`linesToFix` in `lib/importList.ts`; it used to be emptied) and is read-only while the request runs. A failure goes through `lib/attempt.ts` with one `Refusal` under the button, the whole list stays, and offline fails at once with nothing sent later. Guard: `e2e/newthings.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

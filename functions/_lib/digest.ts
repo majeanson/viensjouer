@@ -1,5 +1,6 @@
 // The weekly digest: ONE email on Monday morning to a parent who asked for it (parents.weekly_digest, off unless ticked):
 // the rencontres of the coming seven days and who has said what. Nothing to say (no rencontre that week) means no email.
+// A postponed one is left out, as in the reminders: its stored date is the old one, not a plan.
 // Hourly cron, like the reminders: it sends from 7 h to 11 h Monday in the household's own time zone, at most once a
 // week (digest_at is stamped BEFORE the send, so a slow send can never double up), and it counts against the daily mail budget.
 import type { Env } from './env'
@@ -54,7 +55,7 @@ export async function sendWeeklyDigests(env: Env, origin: string): Promise<numbe
               (SELECT COUNT(*) FROM invitations i JOIN friend_families f ON f.id = i.friend_family_id WHERE i.encounter_id = e.id AND f.deleted_at IS NULL AND i.reply = 'yes') AS yes,
               (SELECT COUNT(*) FROM invitations i JOIN friend_families f ON f.id = i.friend_family_id WHERE i.encounter_id = e.id AND f.deleted_at IS NULL AND i.reply = 'maybe') AS maybe,
               (SELECT COUNT(*) FROM invitations i JOIN friend_families f ON f.id = i.friend_family_id WHERE i.encounter_id = e.id AND f.deleted_at IS NULL AND i.reply IS NULL) AS waiting
-         FROM encounters e WHERE e.household_id = ? AND e.deleted_at IS NULL AND e.status != 'cancelled' AND e.starts_at > ? AND e.starts_at <= ? ORDER BY e.starts_at LIMIT 20`,
+         FROM encounters e WHERE e.household_id = ? AND e.deleted_at IS NULL AND e.status NOT IN ('cancelled', 'postponed') AND e.starts_at > ? AND e.starts_at <= ? ORDER BY e.starts_at LIMIT 20`,
     )
       .bind(d.household_id, now, now + WEEK)
       .all<{ id: string; title: string; starts_at: number; yes: number; maybe: number; waiting: number }>()

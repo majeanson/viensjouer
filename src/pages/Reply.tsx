@@ -209,7 +209,8 @@ function ReplyInner() {
     </ValidForm>
   )
   const offerAccount = answered && alive && !me.signedIn
-  const calendarAfterYes = alive && answered && (you.reply === 'yes' || you.reply === 'maybe')
+  // Not while postponed: the only date there is to add is the old one.
+  const calendarAfterYes = alive && answered && e.status !== 'postponed' && (you.reply === 'yes' || you.reply === 'maybe')
 
   // What you need once you have answered (or want to dig): map, address, notes, calendar, history. The answer comes first.
   const details = (

@@ -521,6 +521,21 @@ test('a postponed rencontre says the date will come and keeps the answer buttons
   await expect(page.getByRole('button', { name: 'Oui, on y sera' })).toBeVisible()
 })
 
+test('a guest who said yes is offered the calendar for a normal rencontre', async ({ page }) => {
+  await stub(page, card({ you: { ...card().you, reply: 'yes' } }))
+  await page.goto(`/${CODE}`)
+  await expect(page.getByRole('button', { name: 'Changer' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ajouter à mon calendrier' })).toBeVisible()
+})
+
+test('a guest who said yes sees the postponed notice and no calendar button', async ({ page }) => {
+  await stub(page, card({ encounter: { ...card().encounter, status: 'postponed' }, you: { ...card().you, reply: 'yes' } }))
+  await page.goto(`/${CODE}`)
+  await expect(page.getByText('Reportée : la nouvelle date viendra. Ta réponse reste.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Changer' })).toBeVisible()
+  await expect(page.locator('a[href*="/ics"]')).toHaveCount(0)
+})
+
 test('the reply page still fits a 375px screen with the text at 200%, once answered @webkit', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 })
   const base = card()

@@ -94,10 +94,12 @@ export function icsFold(line: string): string {
   return parts.join('\r\n ')
 }
 
-const ICS_STATUS: Record<Status, string> = { proposed: 'TENTATIVE', confirmed: 'CONFIRMED', postponed: 'TENTATIVE', cancelled: 'CANCELLED' }
+// Postponed is CANCELLED here: the stored start is the old one, and TENTATIVE kept a subscribed calendar showing it.
+// A new start puts the status back to « proposed », so the same event returns, TENTATIVE, at its new time.
+const ICS_STATUS: Record<Status, string> = { proposed: 'TENTATIVE', confirmed: 'CONFIRMED', postponed: 'CANCELLED', cancelled: 'CANCELLED' }
 
 // One VEVENT. The UID never changes and SEQUENCE grows with every edit, so a calendar that already has the
-// event UPDATES it (time moved, cancelled) instead of adding a second one.
+// event UPDATES it (time moved, cancelled, back on after a postponement) instead of adding a second one.
 export function icsEvent(e: IcsEvent, url: string, nowSecs = Math.floor(Date.now() / 1000)): string[] {
   const end = e.ends_at ?? e.starts_at + 2 * 3600
   const where = [e.place, e.address].filter(Boolean).join(', ')

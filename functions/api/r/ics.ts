@@ -7,8 +7,9 @@ import { normalizeLinkCode } from '../../_lib/ids'
 
 // GET /api/r/<code>/ics → « Ajouter à mon calendrier », as a file or (?s=1, from a webcal:// link) as a
 // subscription the calendar app refreshes by itself. Same capability as the card: the address is in the file
-// only once the family said yes (it is on the page behind that yes). A cancelled rencontre stays in the feed
-// as STATUS:CANCELLED so a subscribed calendar drops it instead of keeping a dead event.
+// only once the family said yes (it is on the page behind that yes). A cancelled or postponed rencontre stays in
+// the feed as STATUS:CANCELLED so a subscribed calendar drops it instead of keeping a dead event; a postponed one
+// comes back by itself once it has a new date.
 export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   if ((await overAuthLimit(ctx.env, ctx.request)) || (await lockedOut(ctx.env, ctx.request))) return tooManyRequests()
   const token = normalizeLinkCode(ctx.params.token as string | undefined)

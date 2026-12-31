@@ -52,6 +52,8 @@
 
 **Words that never arrive are said (2026-12-30):** a dictionary that fails on the first load shows a small card with « Réessayer » (a reload; its few words are inline in `src/main.tsx`) instead of a blank page; a failed language switch changes and saves nothing, and the next press tries again; `/confidentialite` shows `QueryError` instead of loading forever. Guard: `e2e/failed-text.spec.ts`.
 
+**Reminder emails name the right day and follow a moved date (2026-12-30):** the subject says « Aujourd’hui », « Demain » or « Bientôt » from the calendar day in the household's zone (`functions/_lib/reminderDay.ts`; it always said « Demain »), and a changed start clears `host_reminded_at` on each occurrence it moves, so the host is reminded again. Guard: `reminderDay.test.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

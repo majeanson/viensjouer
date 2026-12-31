@@ -4,6 +4,7 @@
 import { escapeHtml } from './mail'
 import { paperCode } from './ids'
 import type { MailLang } from './lang'
+import type { ReminderDay } from './reminderDay'
 
 export interface MailBody {
   subject: string
@@ -146,10 +147,17 @@ export function thanksMail(lang: MailLang, v: { parent: string; host: string; ti
   }
 }
 
-export function reminderMail(lang: MailLang, v: { parent: string; title: string; hostChild: string; when: string; place: string | null; link: string }): MailBody {
+// The day is a fact from the caller (reminderDay.ts); « Bientôt » when it is neither today nor tomorrow, as in notifyCopy.ts.
+function reminderSubject(lang: MailLang, day: ReminderDay, title: string): string {
+  const fr = { today: 'Aujourd’hui', tomorrow: 'Demain', soon: 'Bientôt' }[day]
+  const en = { today: 'Today', tomorrow: 'Tomorrow', soon: 'Soon' }[day]
+  return pick(lang, `${fr} : ${title}`, `${en}: ${title}`)
+}
+
+export function reminderMail(lang: MailLang, v: { parent: string; day: ReminderDay; title: string; hostChild: string; when: string; place: string | null; link: string }): MailBody {
   const at = v.place ? ` — ${v.place}` : ''
   return {
-    subject: pick(lang, `Demain : ${v.title}`, `Tomorrow: ${v.title}`),
+    subject: reminderSubject(lang, v.day, v.title),
     text: pick(
       lang,
       `Bonjour ${v.parent},\n\nPetit rappel : ${v.title} avec ${v.hostChild}, ${v.when}${at}.\n\nLa page de la rencontre : ${v.link}\n\n${SIGN}`,
@@ -163,12 +171,12 @@ export function reminderMail(lang: MailLang, v: { parent: string; title: string;
   }
 }
 
-export function hostReminderMail(lang: MailLang, v: { name: string; title: string; hostChild: string; when: string; place: string | null; who: string[]; link: string }): MailBody {
+export function hostReminderMail(lang: MailLang, v: { name: string; day: ReminderDay; title: string; hostChild: string; when: string; place: string | null; who: string[]; link: string }): MailBody {
   const at = v.place ? ` — ${v.place}` : ''
   const who = v.who.length ? v.who.join(', ') : pick(lang, 'personne n’a encore répondu oui', 'nobody has said yes yet')
   const foot = pick(lang, 'Tu reçois ce courriel parce que tu l’as demandé dans Mon profil. Tu peux le couper là-bas.', 'You get this email because you asked for it in My profile. You can turn it off there.')
   return {
-    subject: pick(lang, `Demain : ${v.title}`, `Tomorrow: ${v.title}`),
+    subject: reminderSubject(lang, v.day, v.title),
     text: pick(
       lang,
       `Bonjour ${v.name},\n\nPetit rappel : ${v.title} avec ${v.hostChild}, ${v.when}${at}.\nQui vient : ${who}.\n\nLa page de la rencontre : ${v.link}\n\n${foot}\n\n${SIGN}`,

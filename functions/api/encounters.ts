@@ -310,8 +310,12 @@ export const onRequestPatch = authed(async (ctx, actor) => {
       DB.prepare('UPDATE encounters SET title = ?, starts_at = ?, ends_at = ?, place = ?, address = ?, map_url = ?, note = ?, details = ?, status = ?, updated_at = ? WHERE id = ?').bind(p.after.title, p.after.starts_at, p.after.ends_at, p.after.place, p.after.address, p.after.map_url, p.after.note, JSON.stringify(details), p.after.status, ts, p.id),
       ...changes.map((c) => DB.prepare('INSERT INTO encounter_changes (id, encounter_id, field, old_value, new_value, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(newId(), p.id, c.field, c.old, c.new, ts)),
     )
-    // A day-before reminder follows the new start; one already sent for the old time is armed again.
-    if (p.after.starts_at !== p.before.starts_at) stmts.push(DB.prepare('UPDATE invitations SET remind_at = MAX(?, ?), reminded_at = NULL, updated_at = ? WHERE encounter_id = ? AND remind_at IS NOT NULL').bind(p.after.starts_at - REMIND_LEAD_SEC, ts, ts, p.id))
+    // A day-before reminder follows the new start; one already sent for the old time is armed again, the host's own too.
+    if (p.after.starts_at !== p.before.starts_at)
+      stmts.push(
+        DB.prepare('UPDATE invitations SET remind_at = MAX(?, ?), reminded_at = NULL, updated_at = ? WHERE encounter_id = ? AND remind_at IS NOT NULL').bind(p.after.starts_at - REMIND_LEAD_SEC, ts, ts, p.id),
+        DB.prepare('UPDATE encounters SET host_reminded_at = NULL WHERE id = ?').bind(p.id),
+      )
     // « Reporté »: the host's reason goes on the board of each card it applies to, where the families already look.
     if (reasonText && p.after.status === 'postponed' && p.before.status !== 'postponed') {
       const n = await DB.prepare('SELECT COUNT(*) AS n FROM encounter_messages WHERE encounter_id = ? AND deleted_at IS NULL').bind(p.id).first<{ n: number }>()

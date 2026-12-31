@@ -9,6 +9,7 @@ import { mailRoom, recordMail } from './mailBudget'
 import { mailLang } from './lang'
 import { hostReminderMail, reminderMail, withUnsubscribe } from './mailCopy'
 import { nowSec, paperCode, whenLong } from './ids'
+import { reminderDay } from './reminderDay'
 import { accountsOfFamily, parentsOf } from './notify'
 import { notifyReminder } from './notifyEvents'
 import { FAMILY_ACCOUNT, FAMILY_EMAIL } from './sharedCircles'
@@ -90,7 +91,7 @@ export async function sendDueReminders(env: Env, origin: string): Promise<number
     const when = whenLong(d.starts_at, lang, d.tz)
     const link = `${origin}/${paperCode(d.token)}`
     try {
-      await sendMail(env, { to: d.email, ...withUnsubscribe(lang, origin, d.token, reminderMail(lang, { parent: d.parent_name, title: d.title, hostChild: d.host_child, when, place: d.place, link })) })
+      await sendMail(env, { to: d.email, ...withUnsubscribe(lang, origin, d.token, reminderMail(lang, { parent: d.parent_name, day: reminderDay(now, d.starts_at, d.tz), title: d.title, hostChild: d.host_child, when, place: d.place, link })) })
       sent++
       rooms.set(d.household_id, (rooms.get(d.household_id) ?? 1) - 1)
       await recordMail(env, d.household_id)
@@ -153,7 +154,7 @@ export async function sendHostReminders(env: Env, origin: string): Promise<numbe
     const when = whenLong(d.starts_at, lang, d.tz)
     const link = `${origin}/rencontres/${d.id}`
     try {
-      await sendMail(env, { to: d.email, ...hostReminderMail(lang, { name: d.display_name, title: d.title, hostChild: d.host_child, when, place: d.place, who: yes.map((y) => y.child_first_name), link }) })
+      await sendMail(env, { to: d.email, ...hostReminderMail(lang, { name: d.display_name, day: reminderDay(now, d.starts_at, d.tz), title: d.title, hostChild: d.host_child, when, place: d.place, who: yes.map((y) => y.child_first_name), link }) })
       sent++
       rooms.set(d.household_id, (rooms.get(d.household_id) ?? 1) - 1)
       await recordMail(env, d.household_id)

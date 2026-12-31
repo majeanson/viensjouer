@@ -12,8 +12,8 @@ const all = (lang: 'fr' | 'en'): Record<string, MailBody> => ({
   window: windowMail(lang, { ...base, note: 'Une note' }),
   update: updateMail(lang, { parent: evil, host: 'Marc', title: 'Au parc', lines: ['Lieu : A → B'], link }),
   thanks: thanksMail(lang, { parent: evil, host: 'Marc', title: 'Au parc', text: 'Merci', link }),
-  reminder: reminderMail(lang, { parent: evil, title: 'Au parc', hostChild: 'Noé', when: 'samedi', place: 'Parc', link }),
-  hostReminder: hostReminderMail(lang, { name: evil, title: 'Au parc', hostChild: 'Noé', when: 'samedi', place: null, who: [], link }),
+  reminder: reminderMail(lang, { parent: evil, day: 'tomorrow', title: 'Au parc', hostChild: 'Noé', when: 'samedi', place: 'Parc', link }),
+  hostReminder: hostReminderMail(lang, { name: evil, day: 'tomorrow', title: 'Au parc', hostChild: 'Noé', when: 'samedi', place: null, who: [], link }),
   reset: resetMail(lang, { link }),
   answer: answerMail(lang, { name: evil, guestParent: 'Julie', guestChild: 'Léa', reply: 'maybe', title: 'Au parc', when: 'samedi', link }),
 })
@@ -36,6 +36,13 @@ describe('email copy', () => {
   it('English mail has no French greeting and French mail has no English one', () => {
     for (const m of Object.values(en)) expect(m.text).not.toMatch(/Bonjour|Petit rappel|Quelqu/)
     for (const m of Object.values(fr)) expect(m.text).not.toMatch(/\bHello\b|A quick reminder|Someone \(/)
+  })
+  it('a reminder’s subject names the day it is given, for a guest and for the host', () => {
+    const v = { title: 'Au parc', hostChild: 'Noé', when: 'samedi', place: null, link }
+    const subjects = (lang: 'fr' | 'en') =>
+      (['today', 'tomorrow', 'soon'] as const).flatMap((day) => [reminderMail(lang, { ...v, parent: 'Julie', day }).subject, hostReminderMail(lang, { ...v, name: 'Marc', who: [], day }).subject])
+    expect(subjects('fr')).toEqual(['Aujourd’hui : Au parc', 'Aujourd’hui : Au parc', 'Demain : Au parc', 'Demain : Au parc', 'Bientôt : Au parc', 'Bientôt : Au parc'])
+    expect(subjects('en')).toEqual(['Today: Au parc', 'Today: Au parc', 'Tomorrow: Au parc', 'Tomorrow: Au parc', 'Soon: Au parc', 'Soon: Au parc'])
   })
   it('says who an invitation is for', () => {
     expect(invitationMail('en', { ...base, friendOnly: true }).text).toContain('for Léa only')

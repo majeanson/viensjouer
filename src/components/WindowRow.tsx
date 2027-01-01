@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../lib/api'
 import { K } from '../lib/query'
@@ -25,6 +26,17 @@ export function WindowRow({ w }: { w: OpenWindow }) {
   // By target, so two families never share a message. « sent » stays while the row is mounted: the server has no resend delay, so a
   // second tap would be a second email.
   const [mail, setMail] = useState<Record<string, Mail>>({})
+  // A notice about an answer leads to /rencontres#<target id>: that row opens by itself and shows the fresh answer. Once per arrival
+  // (`key` changes with each tap, even on the same notice), so a parent can still close it.
+  const { hash, key } = useLocation()
+  const row = useRef<HTMLDetailsElement>(null)
+  const asked = w.targets.some((tg) => hash === `#${tg.id}`)
+  useEffect(() => {
+    if (!asked || !row.current) return
+    row.current.open = true
+    row.current.querySelector('summary')?.scrollIntoView({ block: 'center' })
+    void qc.invalidateQueries({ queryKey: K.windows })
+  }, [asked, key, qc])
   if (rm.visible([w]).length === 0) return null
   async function copy(token: string) {
     const link = linkFor(token, 'w')
@@ -48,7 +60,7 @@ export function WindowRow({ w }: { w: OpenWindow }) {
     }
   }
   return (
-    <details className="card friend">
+    <details ref={row} className="card friend">
       <summary>
         <span className="friend__who">
           <strong><Icon name="sparkle" />{t.agenda.free}</strong>

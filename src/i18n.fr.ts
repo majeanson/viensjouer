@@ -245,7 +245,7 @@ export const FR = {
   notif: {
     title: 'Notifications',
     intro: 'Viens jouer te prévient, dans l’appli et sur ton téléphone si tu veux, quand :',
-    events: ['une famille t’invite à une rencontre', 'une rencontre où tu es invité change, est reportée ou annulée', 'une famille répond à ta rencontre', 'une rencontre approche (le rappel de la veille)'],
+    events: ['une famille t’invite à une rencontre', 'une rencontre où tu es invité change, est reportée ou annulée', 'une famille répond à ta rencontre ou à ta fenêtre ouverte', 'une rencontre approche (le rappel de la veille)'],
     inApp: 'Tu les retrouves toujours dans la cloche, en haut de la page, sans permission.',
     what: 'Ce qu’on te dit',
     deviceTitle: 'Sur cet appareil',

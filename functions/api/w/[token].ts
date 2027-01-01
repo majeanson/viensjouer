@@ -3,6 +3,7 @@ import { lockedOut, lookupMiss } from '../../_lib/guessLimit'
 import { badRequest, gone, ok, readJson, str, tooManyRequests } from '../../_lib/json'
 import { overAuthLimit } from '../../_lib/rateLimit'
 import { normalizeLinkCode, nowSec } from '../../_lib/ids'
+import { notifyWindowAnswered } from '../../_lib/notifyEvents'
 import { retiredHost } from '../../_lib/retired'
 
 // The install-free side of « une fenêtre ouverte ». The code in the path is the whole
@@ -11,6 +12,7 @@ import { retiredHost } from '../../_lib/retired'
 //   POST /api/w/<code>  → { reply: 'yes' | 'no', note? } — « on se voit ! » or not this time
 interface Row {
   id: string
+  household_id: string
   starts_at: number
   ends_at: number
   note: string | null
@@ -28,7 +30,7 @@ async function resolve(env: Env, raw: string | undefined): Promise<Row | null> {
   const code = normalizeLinkCode(raw)
   if (!code) return null
   return env.DB.prepare(
-    `SELECT t.id, w.starts_at, w.ends_at, w.note, t.reply, t.reply_note,
+    `SELECT t.id, w.household_id, w.starts_at, w.ends_at, w.note, t.reply, t.reply_note,
             c.first_name AS host_child, h.name AS household_name, h.tz,
             (SELECT display_name FROM parents p WHERE p.household_id = w.household_id ORDER BY p.created_at LIMIT 1) AS host_parent,
             f.child_first_name, f.parent_name
@@ -66,5 +68,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   const body = await readJson<{ reply?: string; note?: string | null }>(ctx.request)
   if (body?.reply !== 'yes' && body?.reply !== 'no') return badRequest('Réponse inconnue.')
   await ctx.env.DB.prepare('UPDATE window_targets SET reply = ?, reply_note = ?, reply_at = ? WHERE id = ?').bind(body.reply, str(body.note, 500), nowSec(), r.id).run()
+  // Only a changed answer is news: a note edited under the same answer says nothing.
+  if (body.reply !== r.reply) ctx.waitUntil(notifyWindowAnswered(ctx.env, { householdId: r.household_id, targetId: r.id, startsAt: r.starts_at, tz: r.tz, reply: body.reply, guestParent: r.parent_name, guestChild: r.child_first_name }))
   return ok()
 }

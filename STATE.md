@@ -58,6 +58,8 @@
 
 **Deleting an upcoming rencontre is no longer silent (2026-12-31):** « Supprimer » on one still ahead or under way gives the invited accounts the same « Annulée » notice as cancelling (not those who said no, and never an email), and its calendar link answers `STATUS:CANCELLED` without address or note until the purge, instead of a 404 counted as a wrong guess. Guard: `encounter-delete.test.ts`.
 
+**The host hears about a « fenêtre ouverte » answer (2026-12-31):** a changed yes or no gives every parent of the hosting household an `answered` notice (bell and phone, no email, never the family's note), and its link `/rencontres#<target id>` opens that window's row. Guard: `window-answer.test.ts`, `e2e/newthings.spec.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

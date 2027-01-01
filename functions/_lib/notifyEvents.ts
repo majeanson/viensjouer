@@ -68,6 +68,15 @@ export async function notifyAnswered(env: Env, a: { householdId: string; invitat
   }
 }
 
+/** A family answered a « fenêtre ouverte »: every parent of the hosting household. The url carries the target, so two families are two notices. */
+export async function notifyWindowAnswered(env: Env, a: { householdId: string; targetId: string; startsAt: number; tz: string; reply: 'yes' | 'no'; guestParent: string; guestChild: string }): Promise<void> {
+  try {
+    await notify(env, await parentsOf(env, a.householdId), { kind: 'answered', url: `/rencontres#${a.targetId}`, words: (lang) => NOTE.windowAnswered(lang, { guestChild: a.guestChild, guestParent: a.guestParent, reply: a.reply, when: whenLong(a.startsAt, lang, a.tz) }) })
+  } catch (err) {
+    console.error('[notify] window answered', err)
+  }
+}
+
 /** The day-before reminder, for the people it already goes to by email. */
 export async function notifyReminder(env: Env, to: Recipient[], url: string, e: { title: string; startsAt: number; place: string | null; tz: string }, now = nowSec()): Promise<void> {
   try {

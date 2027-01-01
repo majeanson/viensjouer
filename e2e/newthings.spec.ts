@@ -358,6 +358,40 @@ test('the bell in the header lists what happened, opens it and marks it read, or
   await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Marc t’invite')
 })
 
+test('a tap on « on se voit ! » in the bell opens that window on Rencontres, with the fresh answer, and it can be closed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  const win = (id: string, kid: string, reply: string | null) => ({ id: `w-${id}`, child_id: 'c1', starts_at: soon, ends_at: soon + 7200, note: null, targets: [{ id, token: `lune-${id}`, reply, reply_note: null, parent_name: 'Julie', child_first_name: kid, emailable: 0 }] })
+  let reply: string | null = null
+  await host(page, {
+    'GET notifications': () => ({ json: { notifications: [{ id: 'n1', kind: 'answered', title: 'Léa : on se voit !', body: 'Julie · samedi', url: '/rencontres#t1', created_at: soon - 2 * 86_400, read_at: null }] } }),
+    'GET calendar': () => ({ json: { items: ['t1', 't2'].map((id) => ({ at: soon, type: 'window', id: `w-${id}`, endsAt: soon + 7200, note: null })), birthdays: [], today: '2030-01-01' } }),
+    'GET windows': () => ({ json: { windows: [win('t1', 'Léa', reply), win('t2', 'Max', null)] } }),
+  })
+  const row = (kid: string) => page.locator('details.friend', { hasText: kid })
+  const tap = async () => {
+    await page.getByRole('button', { name: /Notifications/ }).click()
+    await page.getByRole('region', { name: 'Notifications' }).getByRole('link', { name: /Léa : on se voit !/ }).click()
+  }
+  // already on the list, which was read before the answer came
+  await page.goto('/rencontres')
+  await expect(row('Léa')).not.toHaveAttribute('open')
+  reply = 'yes'
+  await tap()
+  await expect(page).toHaveURL(/\/rencontres#t1$/)
+  await expect(row('Léa')).toHaveAttribute('open')
+  await expect(row('Léa').locator('.chip--yes')).toHaveText('On se voit !')
+  await expect(row('Max')).not.toHaveAttribute('open')
+  await row('Léa').locator('summary').click()
+  await expect(row('Léa')).not.toHaveAttribute('open')
+  await tap() // the same notice again
+  await expect(row('Léa')).toHaveAttribute('open')
+  // from another page
+  await page.goto('/amis')
+  await tap()
+  await expect(row('Léa')).toHaveAttribute('open')
+  await expect(row('Léa').getByRole('button', { name: 'Copier le lien' })).toBeInViewport()
+})
+
 test('the bell has no dot and says so when there is nothing new', async ({ page }) => {
   await host(page, { 'GET notifications': () => ({ json: { notifications: [] } }) })
   await page.goto('/rencontres')
@@ -373,7 +407,7 @@ test('Compte, Notifications says in plain words what you are told and where, and
   await page.goto('/compte?tab=notifications')
   await expect(page.getByRole('heading', { name: 'Notifications', level: 2 })).toBeVisible()
   await page.getByText('Ce qu’on te dit').click()
-  for (const line of ['une famille t’invite à une rencontre', 'une rencontre où tu es invité change, est reportée ou annulée', 'une famille répond à ta rencontre', 'une rencontre approche (le rappel de la veille)']) await expect(page.getByText(line)).toBeVisible()
+  for (const line of ['une famille t’invite à une rencontre', 'une rencontre où tu es invité change, est reportée ou annulée', 'une famille répond à ta rencontre ou à ta fenêtre ouverte', 'une rencontre approche (le rappel de la veille)']) await expect(page.getByText(line)).toBeVisible()
   await expect(page.getByText(/dans la cloche, en haut de la page, sans permission/)).toBeVisible()
   await expect(page.getByText(/Rien de lisible ne passe par Apple ou Google/)).toBeVisible()
   await page.getByRole('button', { name: 'M’envoyer une notification d’essai' }).click()

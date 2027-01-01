@@ -56,6 +56,8 @@
 
 **A postponed rencontre no longer shows its old date as real (2026-12-30):** the Monday digest leaves it out, the calendar file and feeds send it as `STATUS:CANCELLED` (same UID; a new start brings it back as TENTATIVE), and the reply page hides the calendar buttons until then. Guard: `digest.test.ts`, `ics.test.ts`, `e2e/reply.spec.ts`.
 
+**Deleting an upcoming rencontre is no longer silent (2026-12-31):** « Supprimer » on one still ahead or under way gives the invited accounts the same « Annulée » notice as cancelling (not those who said no, and never an email), and its calendar link answers `STATUS:CANCELLED` without address or note until the purge, instead of a 404 counted as a wrong guess. Guard: `encounter-delete.test.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

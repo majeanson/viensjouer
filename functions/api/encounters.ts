@@ -371,10 +371,18 @@ export const onRequestDelete = authed(async (ctx, actor) => {
   const body = await readJson<{ id?: string }>(ctx.request)
   const id = str(body?.id, 20)
   if (!id) return badRequest('id requis.')
-  const res = await ctx.env.DB.prepare('UPDATE encounters SET deleted_at = ?, status = ? WHERE id = ? AND household_id = ? AND deleted_at IS NULL')
-    .bind(nowSec(), 'cancelled', id, actor.householdId)
+  const was = await ctx.env.DB.prepare('SELECT title, starts_at, ends_at, status FROM encounters WHERE id = ? AND household_id = ? AND deleted_at IS NULL').bind(id, actor.householdId).first<{ title: string; starts_at: number; ends_at: number | null; status: Status }>()
+  if (!was) return notFound()
+  const ts = nowSec()
+  // updated_at too: it is the SEQUENCE of the calendar file, so a subscribed calendar takes the cancellation as news.
+  const res = await ctx.env.DB.prepare('UPDATE encounters SET deleted_at = ?, status = ?, updated_at = ? WHERE id = ? AND household_id = ? AND deleted_at IS NULL')
+    .bind(ts, 'cancelled', ts, id, actor.householdId)
     .run()
   if (!res.meta.changes) return notFound()
+  // To the invited families a delete is a cancellation: same notice, unless it is over (two hours when no end was given)
+  // or was already cancelled.
+  const over = (was.ends_at ?? was.starts_at + 2 * 3600) < ts
+  if (!over && was.status !== 'cancelled' && !isDemoEmail(actor.email)) await notifyChanged(ctx.env, actor, { id, title: was.title, startsAt: was.starts_at, status: 'cancelled', statusChanged: true, changes: [{ field: 'status', old: was.status, new: 'cancelled' }] })
   // A deleted rencontre takes its photos with it: the blobs go, the rows are marked.
   const { results: photos } = await ctx.env.DB.prepare('SELECT media_key FROM souvenirs WHERE encounter_id = ? AND deleted_at IS NULL').bind(id).all<{ media_key: string }>()
   if (photos.length) {

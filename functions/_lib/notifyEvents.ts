@@ -68,6 +68,20 @@ export async function notifyAnswered(env: Env, a: { householdId: string; invitat
   }
 }
 
+/** A « fenêtre ouverte » offered: the chosen families that have an account (linked, met in a shared circle, or on the same email). */
+export async function notifyWindowOffered(env: Env, host: { householdId: string }, w: { hostChild: string; startsAt: number }, minted: { familyId: string; token: string }[]): Promise<void> {
+  try {
+    const tz = await tzOf(env, host.householdId)
+    for (const m of minted) {
+      const fam = await env.DB.prepare(`SELECT ${FAMILY_ACCOUNT} AS linked_household_id, f.email, f.child_first_name FROM friend_families f WHERE f.id = ?`).bind(m.familyId).first<Family & { child_first_name: string }>()
+      if (!fam) continue
+      await notify(env, await accountsOfFamily(env, fam, host.householdId), { kind: 'invited', url: `/w/${paperCode(m.token)}`, words: (lang) => NOTE.windowOffered(lang, { hostChild: w.hostChild, child: fam.child_first_name, when: whenLong(w.startsAt, lang, tz) }) })
+    }
+  } catch (err) {
+    console.error('[notify] window offered', err)
+  }
+}
+
 /** A family answered a « fenêtre ouverte »: every parent of the hosting household. The url carries the target, so two families are two notices. */
 export async function notifyWindowAnswered(env: Env, a: { householdId: string; targetId: string; startsAt: number; tz: string; reply: 'yes' | 'no'; guestParent: string; guestChild: string }): Promise<void> {
   try {

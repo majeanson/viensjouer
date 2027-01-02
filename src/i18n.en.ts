@@ -247,7 +247,7 @@ export const EN: Core = {
   notif: {
     title: 'Notifications',
     intro: 'Viens jouer tells you, in the app and, if you want, on your phone, when:',
-    events: ['a family invites you to a get-together', 'a get-together you are invited to changes, is postponed or cancelled', 'a family answers your get-together or your open window', 'a get-together is coming up (the day-before reminder)'],
+    events: ['a family invites you to a get-together or offers you an open window', 'a get-together you are invited to changes, is postponed or cancelled', 'a family answers your get-together or your open window', 'a get-together is coming up (the day-before reminder)'],
     inApp: 'You always find them in the bell at the top of the page, no permission needed.',
     what: 'What you are told',
     deviceTitle: 'On this device',

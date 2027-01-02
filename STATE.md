@@ -60,6 +60,8 @@
 
 **The host hears about a « fenêtre ouverte » answer (2026-12-31):** a changed yes or no gives every parent of the hosting household an `answered` notice (bell and phone, no email, never the family's note), and its link `/rencontres#<target id>` opens that window's row. Guard: `window-answer.test.ts`, `e2e/newthings.spec.ts`.
 
+**A family offered a « fenêtre ouverte » hears about it (2027-01-01):** creating one gives each chosen family with an account (linked, same email, or shared circle) an `invited` notice to its own `/w/<code>` (bell and phone): children's first names and the moment on the host's clock, never the note or a parent's name. No email (that stays « Envoyer »), nothing from a trial. Guard: `window-offer.test.ts`.
+
 **Don't re-open (decided):** SMS, native app, discovery, ranking, hosts choosing their own two words, a class-wide shared code, the reply page opening offline (an answer tapped with no signal is already kept and sent later; the page itself needs a network).
 
 ---

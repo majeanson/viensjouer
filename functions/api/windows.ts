@@ -6,6 +6,7 @@ import { mailEnabled, sendMail } from '../_lib/mail'
 import { mailLang } from '../_lib/lang'
 import { windowMail, withUnsubscribe } from '../_lib/mailCopy'
 import { isDemoEmail } from '../_lib/demo'
+import { notifyWindowOffered } from '../_lib/notifyEvents'
 import { FAMILY_ACCOUNT_ANY, FAMILY_EMAIL } from '../_lib/sharedCircles'
 
 // « Une fenêtre ouverte » — host side. An offer of time (we are free Sunday afternoon) to
@@ -55,7 +56,7 @@ export const onRequestPost = authed(async (ctx, actor) => {
   if (!childId || !startsAt || !endsAt) return badRequest('Enfant et plage horaire requis.')
   if (endsAt <= startsAt) return badRequest('La fin doit venir après le début.')
   if (endsAt < nowSec()) return badRequest('Cette plage est déjà passée.')
-  const child = await ctx.env.DB.prepare('SELECT id FROM children WHERE id = ? AND household_id = ? AND deleted_at IS NULL').bind(childId, actor.householdId).first()
+  const child = await ctx.env.DB.prepare('SELECT first_name FROM children WHERE id = ? AND household_id = ? AND deleted_at IS NULL').bind(childId, actor.householdId).first<{ first_name: string }>()
   if (!child) return badRequest('Enfant inconnu.')
   const wanted = (Array.isArray(body?.families) ? body!.families : []).filter((v): v is string => typeof v === 'string').slice(0, 100)
   if (!wanted.length) return badRequest('Choisis au moins une famille.')
@@ -88,6 +89,8 @@ export const onRequestPost = authed(async (ctx, actor) => {
     ctx.env.DB.prepare('INSERT INTO open_windows (id, household_id, child_id, starts_at, ends_at, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, actor.householdId, childId, startsAt, endsAt, str(body?.note, 500), ts),
     ...owned.map((f, n) => ctx.env.DB.prepare('INSERT INTO window_targets (id, window_id, friend_family_id, token, created_at) VALUES (?, ?, ?, ?, ?)').bind(newId(), id, f.id, codes[n], ts)),
   ])
+  // The families with an account see it in their bell (and on their phone if they allowed it). Never from a sandbox, never an email.
+  if (!isDemoEmail(actor.email)) await notifyWindowOffered(ctx.env, actor, { hostChild: child.first_name, startsAt }, owned.map((f, n) => ({ familyId: f.id, token: codes[n] })))
   return created({ id })
 })
 

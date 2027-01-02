@@ -407,7 +407,7 @@ test('Compte, Notifications says in plain words what you are told and where, and
   await page.goto('/compte?tab=notifications')
   await expect(page.getByRole('heading', { name: 'Notifications', level: 2 })).toBeVisible()
   await page.getByText('Ce qu’on te dit').click()
-  for (const line of ['une famille t’invite à une rencontre', 'une rencontre où tu es invité change, est reportée ou annulée', 'une famille répond à ta rencontre ou à ta fenêtre ouverte', 'une rencontre approche (le rappel de la veille)']) await expect(page.getByText(line)).toBeVisible()
+  for (const line of ['une famille t’invite à une rencontre ou te propose une fenêtre ouverte', 'une rencontre où tu es invité change, est reportée ou annulée', 'une famille répond à ta rencontre ou à ta fenêtre ouverte', 'une rencontre approche (le rappel de la veille)']) await expect(page.getByText(line)).toBeVisible()
   await expect(page.getByText(/dans la cloche, en haut de la page, sans permission/)).toBeVisible()
   await expect(page.getByText(/Rien de lisible ne passe par Apple ou Google/)).toBeVisible()
   await page.getByRole('button', { name: 'M’envoyer une notification d’essai' }).click()
